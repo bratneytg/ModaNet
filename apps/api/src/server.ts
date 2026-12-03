@@ -52,6 +52,17 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  // Muestra también la causa real (p. ej. "password authentication failed" de Postgres),
+  // que las librerías suelen esconder dentro de err.cause.
+  let e: unknown = err;
+  for (let depth = 0; e && depth < 5; depth++) {
+    console.error(depth === 0 ? 'Error al arrancar:' : 'Causa:', e instanceof Error ? e.message : e);
+    e = e instanceof Error ? e.cause : undefined;
+  }
+  if (String(err?.cause?.message ?? err?.message).includes('password authentication failed')) {
+    console.error(
+      'La contraseña de la base de datos no coincide con la del volumen. Si aún no tienes datos: docker compose down -v && docker compose up -d',
+    );
+  }
   process.exit(1);
 });

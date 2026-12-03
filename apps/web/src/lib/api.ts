@@ -1,4 +1,5 @@
 import type { ApiErrorBody, AuthResponse } from '@modanet/shared';
+import { DEFAULT_NATIVE_SERVER } from './defaults';
 import { isNative, kv } from './platform';
 
 /**
@@ -37,7 +38,7 @@ const normalizeServer = (url: string) => url.trim().replace(/\/+$/, '');
 
 export async function initApi() {
   const storedServer = await kv.get(SERVER_KEY);
-  serverUrl = normalizeServer(storedServer ?? import.meta.env.VITE_API_URL ?? '');
+  serverUrl = normalizeServer(storedServer || import.meta.env.VITE_API_URL || (isNative ? DEFAULT_NATIVE_SERVER : ''));
   const raw = await kv.get(SESSION_KEY);
   session = raw ? (JSON.parse(raw) as Session) : null;
   return { hasSession: !!session };
