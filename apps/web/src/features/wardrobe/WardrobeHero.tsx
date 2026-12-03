@@ -7,14 +7,15 @@ import {
   type GarmentDTO,
 } from '@modanet/shared';
 import { Check, Heart } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { cx } from '../../components/ui';
+import { ShopWindow } from './ShopWindow';
 
 /**
- * Cabecera del armario: una barra de armario sobre tela vaquera donde se cuelgan
- * tus prendas (con su color real). Cambia según cuántas tengas:
- * vacío → perchas solas balanceándose · pocas → primeras prendas y qué falta para un outfit ·
- * medio → meta siguiente y reparto por categorías · muchas → barra llena y estadísticas.
+ * Cabecera del armario: el interior de la tienda (ShopWindow) con tus prendas colgadas
+ * y, debajo, un resumen que cambia según cuántas tengas:
+ * vacío → perchas solas balanceándose · pocas → qué falta para un outfit ·
+ * medio → meta siguiente y reparto por categorías · muchas → estadísticas.
  */
 
 type Level = 'empty' | 'few' | 'medium' | 'many';
@@ -26,127 +27,7 @@ export function levelFor(count: number): Level {
   return 'many';
 }
 
-const SLOTS: Record<Level, number> = { empty: 5, few: 6, medium: 10, many: 14 };
 const MILESTONES = [5, 20, 50, 100, 200];
-
-const TWILL: CSSProperties = {
-  backgroundColor: 'var(--color-denim)',
-  backgroundImage:
-    'repeating-linear-gradient(135deg, rgba(255,255,255,0.045) 0 2px, transparent 2px 7px), radial-gradient(120% 90% at 20% 0%, rgba(255,255,255,0.1), transparent 60%)',
-};
-
-// Siluetas colgadas de la percha (origen = gancho). Medidas en unidades del SVG.
-const SHAPES: Partial<Record<GarmentCategory, string>> = {
-  top: 'M-16 16 L-25 25 L-19 32 L-14 27 V56 H14 V27 L19 32 L25 25 L16 16 Q0 23 -16 16 Z',
-  outerwear: 'M-16 16 L-26 28 L-23 64 L-15 64 V76 H15 V64 L23 64 L26 28 L16 16 L0 30 Z',
-  one_piece: 'M-10 16 L-12 31 L-23 78 H23 L12 31 L10 16 Q0 22 -10 16 Z',
-  bottom: 'M-14 16 H14 L16 74 H4 L0 36 L-4 74 H-16 Z',
-};
-const BAG = 'M-13 34 H13 L15 56 H-15 Z';
-const SHOE = 'M0 0 V-9 H9 L13 -4 L25 -1 Q29 0 29 4 H0 Z';
-
-const fillFor = (g: GarmentDTO) => {
-  const c = g.colors[0] as ColorName | undefined;
-  if (!c) return '#c8ccd9';
-  return c === 'multicolor' ? 'url(#rail-multi)' : COLORS[c];
-};
-
-export function Rail({ garments, level }: { garments: GarmentDTO[]; level: Level }) {
-  const hanging = garments.filter((g) => g.category !== 'footwear');
-  const shoes = garments.filter((g) => g.category === 'footwear').slice(0, 4);
-  const slots = SLOTS[level];
-  const shown = hanging.slice(0, slots);
-  const extra = hanging.length - shown.length;
-  const step = 292 / (slots - 1);
-  const xs = Array.from({ length: slots }, (_, i) => 34 + i * step);
-
-  return (
-    <svg viewBox="0 0 360 172" className="block w-full" role="img" aria-label={`Barra del armario con ${garments.length} prendas`}>
-      <defs>
-        <linearGradient id="rail-multi" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#cf3a35" />
-          <stop offset="0.5" stopColor="#f0cd3c" />
-          <stop offset="1" stopColor="#3a6fd8" />
-        </linearGradient>
-      </defs>
-
-      {/* Barra y soportes */}
-      <rect x="8" y="20" width="344" height="5" rx="2.5" fill="#d9dce8" />
-      <rect x="8" y="10" width="5" height="16" rx="2" fill="#d9dce8" />
-      <rect x="347" y="10" width="5" height="16" rx="2" fill="#d9dce8" />
-
-      {xs.map((x, i) => {
-        const g = shown[i];
-        const dur = 3.2 + ((i * 7) % 5) * 0.35;
-        const delay = -((i * 13) % 10) * 0.31;
-        return (
-          <g key={g?.id ?? `empty-${i}`} style={{ animation: `hang-in 600ms cubic-bezier(.2,.8,.3,1.1) ${i * 70}ms both` }}>
-            <g transform={`translate(${x} 22)`}>
-              <g style={{ transformOrigin: '0px 0px', animation: `sway ${dur}s ease-in-out ${delay}s infinite` }}>
-                <path d="M0 6 V2 C0 -6 7 -6 7 -1" fill="none" stroke="#e9ebf2" strokeWidth="1.6" strokeLinecap="round" />
-                {g ? (
-                  <>
-                    {g.category in SHAPES ? (
-                      <path d={SHAPES[g.category]} fill={fillFor(g)} stroke="rgba(10,16,40,.35)" strokeWidth="0.8" />
-                    ) : g.category === 'other' ? (
-                      <path d={SHAPES.top} fill={fillFor(g)} stroke="rgba(10,16,40,.35)" strokeWidth="0.8" />
-                    ) : (
-                      <>
-                        <path d="M-7 34 Q0 16 7 34" fill="none" stroke={fillFor(g)} strokeWidth="2.4" />
-                        <path d={BAG} fill={fillFor(g)} stroke="rgba(10,16,40,.35)" strokeWidth="0.8" />
-                      </>
-                    )}
-                    {g.favorite && <circle cx="9" cy="24" r="3" fill="var(--color-selvedge)" />}
-                  </>
-                ) : (
-                  <path
-                    d="M0 6 L-16 16 H16 Z"
-                    fill="none"
-                    stroke="#e9ebf2"
-                    strokeWidth="1.6"
-                    strokeLinejoin="round"
-                    style={level === 'empty' ? { animation: 'breathe 2.6s ease-in-out infinite' } : undefined}
-                  />
-                )}
-                {g && <path d="M0 6 L-16 16 H16 Z" fill="none" stroke="#e9ebf2" strokeWidth="1.6" strokeLinejoin="round" />}
-              </g>
-            </g>
-          </g>
-        );
-      })}
-
-      {level === 'empty' && (
-        // Prenda fantasma en la percha del centro: "aquí irá tu ropa".
-        <g transform={`translate(${xs.at(2) ?? 180} 22)`} style={{ animation: 'breathe 2.6s ease-in-out infinite' }}>
-          <path d={SHAPES.top} fill="none" stroke="#e9ebf2" strokeWidth="1.4" strokeDasharray="4 4" />
-          <text x="0" y="98" textAnchor="middle" fontSize="11" fill="#e9ebf2">
-            tu primera prenda
-          </text>
-        </g>
-      )}
-
-      {extra > 0 && (
-        <g style={{ animation: `pop 400ms ease-out ${slots * 70 + 200}ms both`, transformOrigin: '338px 40px' }}>
-          <rect x="316" y="32" width="40" height="20" rx="10" fill="var(--color-tape)" />
-          <text x="336" y="46" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-denim)">
-            +{extra}
-          </text>
-        </g>
-      )}
-
-      {/* Suelo con el calzado */}
-      <line x1="8" y1="158" x2="352" y2="158" stroke="rgba(255,255,255,.18)" />
-      {shoes.map((g, i) => (
-        <g key={g.id} style={{ animation: `drop-in 500ms ease-out ${300 + i * 90}ms both` }}>
-          <g transform={`translate(${44 + i * 58} 157)`}>
-            <path d={SHOE} fill={fillFor(g)} stroke="rgba(10,16,40,.35)" strokeWidth="0.8" />
-            <path d={SHOE} transform="translate(22 0)" fill={fillFor(g)} stroke="rgba(10,16,40,.35)" strokeWidth="0.8" />
-          </g>
-        </g>
-      ))}
-    </svg>
-  );
-}
 
 /** Cinta métrica que se rellena hacia la siguiente meta de prendas. */
 function Tape({ count }: { count: number }) {
@@ -253,11 +134,7 @@ export function WardrobeHero({ garments, actions }: { garments: GarmentDTO[]; ac
 
   return (
     <section className="mb-6 overflow-hidden rounded-2xl border border-line bg-paper" aria-label="Resumen del armario">
-      <div style={TWILL} className="px-3 pt-3 sm:px-6">
-        <div className="mx-auto max-w-2xl">
-          <Rail garments={garments} level={level} />
-        </div>
-      </div>
+      <ShopWindow garments={garments} className="h-72 sm:h-80" />
       <div className="selvedge" aria-hidden />
 
       <div className="p-5 sm:p-6">

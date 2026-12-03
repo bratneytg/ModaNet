@@ -21,6 +21,7 @@
     "@capgo/capacitor-native-biometric": "^8.9.3",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@fontsource/bodoni-moda": "^5.3.0",
     "@modanet/shared": "*",
     "@tanstack/react-query": "^5.108.4",
     "lucide-react": "^1.87.0",

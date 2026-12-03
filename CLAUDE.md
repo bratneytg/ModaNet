@@ -15,4 +15,4 @@ Monorepo npm workspaces: `apps/api` (Fastify + Drizzle + Postgres/PGlite + Claud
 - IA detrás de `AIProvider` (Claude, compatible-OpenAI, reglas); se lee siempre `ctx.ai` al usarla porque el panel la cambia en caliente. La salida del modelo se sanea siempre (`normalize.ts`, `sanitize.ts`).
 - Panel de control en `apps/api/src/panel` (puerto `PANEL_PORT`, contraseña `PANEL_PASSWORD`). Ajustes en `services/settings.ts`.
 - Despliegue: Docker Compose en el servidor Ubuntu del usuario; `deploy/auto-update.sh` actualiza desde GitHub cada 10 min.
-- Diseño: denim `#24305e`, cinta métrica `#f4c430`, tiza `#f2f3f7`, orillo `#c8323c`; Bricolage Grotesque + Instrument Sans. El outfit se muestra como flat-lay (`FlatLay.tsx`).
+- Diseño: boutique de barrio. Tokens (nombres heredados): denim = verde botella `#1e2b27`, tape = latón `#c9a24e`, chalk = yeso `#eee7dc`, selvedge = rojo `#b8333a`; Bricolage Grotesque + Instrument Sans, letrero en Bodoni Moda. El acceso es la fachada con la puerta que se abre (`AuthPage.tsx`); el interior de la tienda es `ShopWindow.tsx`, cabecera del armario. El outfit se muestra como flat-lay (`FlatLay.tsx`).

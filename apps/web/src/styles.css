@@ -1,25 +1,28 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/bricolage-grotesque';
 @import '@fontsource-variable/instrument-sans';
+@import '@fontsource/bodoni-moda/latin-600.css';
 
 /*
- * Identidad de ModaNet: el taller del sastre.
- * denim = índigo del vaquero · tape = amarillo de la cinta métrica
- * chalk = tiza de sastre · selvedge = el orillo rojo del denim
+ * Identidad de ModaNet: una boutique de barrio.
+ * denim = verde botella de la fachada · tape = latón de tiradores y letrero
+ * chalk = yeso de la pared de la tienda · selvedge = rojo de acento
+ * (los nombres de los tokens se mantienen para no tocar todos los componentes)
  */
 @theme {
-  --color-denim: #24305e;
-  --color-denim-soft: #46527f;
-  --color-tape: #f4c430;
-  --color-tape-deep: #c99a06;
-  --color-chalk: #f2f3f7;
-  --color-paper: #ffffff;
-  --color-selvedge: #c8323c;
-  --color-stone: #616782;
-  --color-line: #d8dbe6;
+  --color-denim: #1e2b27;
+  --color-denim-soft: #43534c;
+  --color-tape: #c9a24e;
+  --color-tape-deep: #9c7a2e;
+  --color-chalk: #eee7dc;
+  --color-paper: #fffdf8;
+  --color-selvedge: #b8333a;
+  --color-stone: #6a5f52;
+  --color-line: #ddd3c4;
 
   --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sign: 'Bodoni Moda', Georgia, serif;
 
   --animate-settle: settle 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
@@ -132,16 +135,10 @@
 }
 
 @layer components {
-  /* Orillo: la tira blanca con línea roja del borde del denim. Marca cada outfit. */
+  /* Moldura de latón: separa secciones y marca cada outfit. */
   .selvedge {
-    height: 7px;
-    background: linear-gradient(
-      to bottom,
-      #fff 0 2px,
-      var(--color-selvedge) 2px 4px,
-      #fff 4px 5px,
-      var(--color-denim) 5px 7px
-    );
+    height: 5px;
+    background: linear-gradient(to bottom, #ecd59a 0 1px, var(--color-tape) 1px 4px, #6f5420 4px 5px);
   }
   .field {
     @apply w-full rounded-lg border border-line bg-paper px-3.5 py-3 text-denim placeholder:text-stone/70 focus:border-denim focus:outline-none;
@@ -161,60 +158,85 @@
   }
 }
 
-/* ---------- Pantalla de acceso: el armario cerrado que se abre al entrar ---------- */
-.wardrobe-scene {
-  perspective: 1400px;
+/* ---------- La tienda: pared, focos, suelo y la fachada del acceso ---------- */
+.shop-wall {
+  background:
+    radial-gradient(ellipse 22% 85% at 18% 0, rgba(255, 236, 196, 0.8), transparent 72%),
+    radial-gradient(ellipse 24% 90% at 50% 0, rgba(255, 236, 196, 0.85), transparent 72%),
+    radial-gradient(ellipse 22% 85% at 82% 0, rgba(255, 236, 196, 0.8), transparent 72%),
+    linear-gradient(#eae1d3, #d3c6b3 90%);
 }
-.wardrobe-door {
-  backface-visibility: visible;
-  transition: transform 1000ms cubic-bezier(0.6, 0.04, 0.25, 1) 280ms, filter 1000ms ease 280ms;
+.shop-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+  opacity: 0.28;
 }
-.wardrobe-door-left {
+.shop-floor {
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.3), transparent 26px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.2) 0 1px, transparent 1px 78px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 26px, rgba(0, 0, 0, 0.05) 26px 52px, transparent 52px 78px),
+    linear-gradient(#a47c56, #76543a);
+}
+.shop-chrome {
+  background: linear-gradient(#f4f4f4, #9c9c9c 55%, #d8d8d8);
+}
+.shop-green {
+  background: linear-gradient(#26342f, #1b2622);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), inset 2px 2px 0 rgba(0, 0, 0, 0.35), inset -2px -2px 0 rgba(255, 255, 255, 0.05);
+}
+.shop-brass {
+  background: linear-gradient(90deg, #7a5a24, #f0d38a 45%, #8c6a2e);
+}
+.shop-glass {
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.22) 0 14%, rgba(255, 255, 255, 0) 26% 58%, rgba(255, 255, 255, 0.12) 66%, rgba(255, 255, 255, 0) 80%),
+    rgba(25, 20, 15, 0.22);
+  backdrop-filter: blur(1.5px) brightness(0.85);
+  -webkit-backdrop-filter: blur(1.5px) brightness(0.85);
+  box-shadow: inset 0 0 0 3px #a8864a, inset 0 0 30px rgba(0, 0, 0, 0.35);
+}
+
+/* Al entrar: la puerta gira, la cámara cruza el umbral y queda el interior. */
+.shop-interior {
+  transform: scale(1.08);
+  filter: brightness(0.75);
+  transition: transform 800ms ease, filter 800ms ease;
+}
+.shop-facade {
+  transform-origin: 50% 48%;
+  transition: transform 800ms ease, opacity 400ms ease;
+}
+.shop-door {
   transform-origin: left center;
+  backface-visibility: visible;
+  transition: transform 900ms cubic-bezier(0.5, 0, 0.3, 1) 600ms;
 }
-.wardrobe-door-right {
-  transform-origin: right center;
+.is-open .shop-door {
+  transform: rotateY(-104deg);
+  transition: transform 1100ms cubic-bezier(0.6, 0.05, 0.3, 1);
 }
-.is-open .wardrobe-door-left {
-  transform: rotateY(-106deg);
-  filter: brightness(0.7);
-}
-.is-open .wardrobe-door-right {
-  transform: rotateY(106deg);
-  filter: brightness(0.7);
-}
-.wardrobe-tag {
-  transition: transform 420ms cubic-bezier(0.5, 0, 0.8, 0.4), opacity 420ms ease-in;
-  transform-origin: 50% 0;
-}
-.is-open .wardrobe-tag {
-  transform: translateY(80px) rotate(9deg);
+.is-open .shop-facade {
+  transform: scale(2.8);
   opacity: 0;
   pointer-events: none;
+  transition: transform 1200ms cubic-bezier(0.6, 0, 0.4, 1) 850ms, opacity 500ms ease 1400ms;
 }
-.wardrobe-light {
-  opacity: 0;
-  transition: opacity 900ms ease 500ms;
+.is-open .shop-interior {
+  transform: none;
+  filter: none;
+  transition: transform 1400ms cubic-bezier(0.2, 0.7, 0.2, 1) 900ms, filter 1000ms ease 900ms;
 }
-.is-open .wardrobe-light {
-  opacity: 1;
-}
-.is-open .wardrobe-whole {
-  animation: wardrobe-exit 480ms cubic-bezier(0.5, 0, 0.75, 0) 1250ms both;
-}
-@keyframes wardrobe-exit {
-  to {
-    transform: scale(1.35);
-    opacity: 0;
-  }
+.shop-sconce {
+  animation: glow 4s ease-in-out infinite;
 }
 @keyframes glow {
   0%,
   100% {
-    opacity: 0.25;
+    opacity: 0.75;
   }
   50% {
-    opacity: 0.75;
+    opacity: 1;
   }
 }
 @keyframes shake {
