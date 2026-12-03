@@ -14,9 +14,15 @@ RUN npm run build
 RUN DATA_DIR=/app/seed-data node apps/api/dist/scripts/init-db.js
 
 FROM node:22-bookworm-slim AS runtime
+# Versión desplegada, para verla en el panel (la rellena deploy/auto-update.sh).
+ARG GIT_SHA=""
+ARG BUILD_TIME=""
 ENV NODE_ENV=production \
     DATA_DIR=/data \
-    PORT=3000
+    PORT=3000 \
+    PANEL_PORT=3001 \
+    GIT_SHA=$GIT_SHA \
+    BUILD_TIME=$BUILD_TIME
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
@@ -29,7 +35,7 @@ COPY --from=build /app/apps/web/dist apps/web/dist
 COPY --from=build --chown=node:node /app/seed-data /data
 USER node
 VOLUME /data
-EXPOSE 3000
+EXPOSE 3000 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "apps/api/dist/server.js"]

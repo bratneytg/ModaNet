@@ -2,11 +2,13 @@ import type { AppConfig } from './config/env';
 import { createDatabase, type Database } from './db/client';
 import { createAI, type AIProvider } from './services/ai';
 import { JobQueue } from './services/jobs/queue';
+import { SettingsService } from './services/settings';
 import { createStorage, type StorageDriver } from './services/storage';
 
 /**
  * Contenedor de dependencias compartidas. Cada módulo las recibe de aquí,
  * así es fácil sustituir piezas (otra IA, otro almacenamiento, otra cola) o usar dobles en tests.
+ * Léelas siempre en el momento de usarlas (ctx.ai), no las guardes: el panel puede cambiar la IA en caliente.
  */
 export interface AppContext {
   config: AppConfig;
@@ -14,7 +16,13 @@ export interface AppContext {
   dbKind: 'postgres' | 'pglite';
   storage: StorageDriver;
   ai: AIProvider;
+  /** Aviso si la IA configurada no se pudo usar (p. ej. falta la clave). */
+  aiWarning: string | null;
+  settings: SettingsService;
   jobs: JobQueue;
+  startedAt: Date;
+  /** Vuelve a crear el proveedor de IA tras cambiar los ajustes. */
+  reloadAi(): void;
   close(): Promise<void>;
 }
 
@@ -26,17 +34,30 @@ export async function createContext(
     url: config.DATABASE_URL,
     dataDir: overrides.inMemoryDb ? 'memory' : config.dataDir,
   });
+  const settingsService = new SettingsService(handle.db, config);
+  await settingsService.load();
   const jobs = new JobQueue(2);
-  return {
+  const initial = overrides.ai ? { provider: overrides.ai, warning: null } : createAI(settingsService.ai);
+
+  const ctx: AppContext = {
     config,
     db: handle.db,
     dbKind: handle.kind,
     storage: overrides.storage ?? createStorage(config),
-    ai: overrides.ai ?? createAI(config),
+    ai: initial.provider,
+    aiWarning: initial.warning,
+    settings: settingsService,
     jobs,
+    startedAt: new Date(),
+    reloadAi() {
+      const next = createAI(settingsService.ai);
+      ctx.ai = next.provider;
+      ctx.aiWarning = next.warning;
+    },
     async close() {
       jobs.stop();
       await handle.close();
     },
   };
+  return ctx;
 }

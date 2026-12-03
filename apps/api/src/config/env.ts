@@ -37,11 +37,25 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   S3_FORCE_PATH_STYLE: bool.default(false),
 
-  /** auto = Claude si hay ANTHROPIC_API_KEY, si no el generador por reglas. */
-  AI_PROVIDER: z.enum(['auto', 'anthropic', 'rules']).default('auto'),
+  /**
+   * auto = Claude si hay ANTHROPIC_API_KEY, si no el generador por reglas.
+   * openai = cualquier API compatible con OpenAI (OpenAI, Gemini, OpenRouter, Ollama…).
+   * Todo esto se puede cambiar después desde el panel de control sin reiniciar.
+   */
+  AI_PROVIDER: z.enum(['auto', 'anthropic', 'openai', 'rules']).default('auto'),
   ANTHROPIC_API_KEY: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_BASE_URL: z.string().default('https://api.openai.com/v1'),
   AI_MODEL_VISION: z.string().default('claude-haiku-5-5'),
-  AI_MODEL_STYLIST: z.string().default('claude-sonnet-5-5'),
+  AI_MODEL_STYLIST: z.string().default('claude-haiku-5-5'),
+
+  /** Panel de control: puerto propio y contraseña. Sin contraseña el panel no arranca. */
+  PANEL_PORT: z.coerce.number().int().positive().default(3001),
+  PANEL_PASSWORD: z.string().optional(),
+
+  /** Versión desplegada (lo rellena el script de actualización al construir la imagen). */
+  GIT_SHA: z.string().optional(),
+  BUILD_TIME: z.string().optional(),
 
   /** Carpeta con la web compilada para servirla desde la API. Por defecto apps/web/dist. */
   WEB_DIST_DIR: z.string().optional(),
@@ -98,9 +112,6 @@ export function loadConfig(overrides: Record<string, string | undefined> = {}): 
 
   if (env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET) {
     throw new Error('STORAGE_DRIVER=s3 requiere S3_BUCKET');
-  }
-  if (env.AI_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY) {
-    throw new Error('AI_PROVIDER=anthropic requiere ANTHROPIC_API_KEY');
   }
 
   const defaultWeb = path.resolve(packageRoot(), '../web/dist');

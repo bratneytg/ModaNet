@@ -43,7 +43,7 @@ export class AuthService {
   }
 
   async register(input: RegisterInput, userAgent?: string) {
-    if (!this.ctx.config.REGISTRATION_OPEN) {
+    if (!this.ctx.settings.registrationOpen) {
       throw new AppError(403, 'registration_closed', 'El registro de nuevas cuentas está cerrado');
     }
     const existing = await this.ctx.db.select({ id: users.id }).from(users).where(eq(users.email, input.email));

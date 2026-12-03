@@ -139,3 +139,13 @@ export type GarmentRow = typeof garments.$inferSelect;
 export type PhotoRow = typeof personalPhotos.$inferSelect;
 export type OutfitRow = typeof outfits.$inferSelect;
 export type OutfitItemRow = typeof outfitItems.$inferSelect;
+
+/** Ajustes que se cambian desde el panel de control (prevalecen sobre el .env). */
+export const settings = pgTable('settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});

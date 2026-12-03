@@ -13,7 +13,7 @@ Funciona en el **navegador** y como **app Android (APK)**, con la misma base de 
 - **Looks**: guardas los que te gustan, los valoras y tienes el historial.
 - **Perfil de estilo**: estilos favoritos y notas sobre cómo te gusta vestir, que el estilista tiene en cuenta.
 
-Sin clave de IA la app funciona igualmente con un generador de reglas (útil para probar), pero la magia está con Claude.
+Sin clave de IA la app funciona igualmente con un generador de reglas (útil para probar). Por defecto usa Claude Haiku, el modelo más barato de Claude; desde el panel puedes cambiar a otras APIs.
 
 ## Arrancar en tu PC (desarrollo)
 
@@ -40,18 +40,45 @@ Abre http://localhost:5173. La API corre en http://localhost:3000 y la base de d
 
 ## Ponerlo en tu servidor (Docker)
 
-En el servidor (por ejemplo tu Ubuntu de casa) con Docker instalado:
+En el servidor (por ejemplo tu Ubuntu de casa), conectado por SSH:
 
 ```bash
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+sudo usermod -aG docker $USER && newgrp docker
 git clone https://github.com/bratneytg/ModaNet.git && cd ModaNet
 cp .env.example .env
-nano .env        # JWT_SECRET (openssl rand -base64 48), ANTHROPIC_API_KEY, POSTGRES_PASSWORD
+sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" .env
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 16)|" .env
+nano .env        # PANEL_PASSWORD (obligatoria para el panel) y ANTHROPIC_API_KEY
 docker compose up -d --build
+sudo ./deploy/install-autoupdate.sh   # actualización automática cada 10 minutos
 ```
 
-La app queda en `http://IP-DEL-SERVIDOR:3000` con Postgres de verdad y las fotos en un volumen. Para actualizar: `git pull && docker compose up -d --build`.
+- **App:** `http://IP-DEL-SERVIDOR:3000`
+- **Panel de control:** `http://IP-DEL-SERVIDOR:3001`, con la contraseña de `PANEL_PASSWORD`.
 
-Para usarla fuera de casa necesitas una dirección accesible desde internet, por ejemplo con [Tailscale](https://tailscale.com) o un túnel de Cloudflare. Con HTTPS, mejor.
+### Panel de control
+
+Un servicio aparte, en su propio puerto, para administrar la app sin tocar archivos:
+
+- Estado: usuarios, prendas, outfits, análisis pendientes o con error, memoria, versión desplegada.
+- **Inteligencia artificial:** cambiar de proveedor (Claude o cualquier API compatible con OpenAI: OpenAI, Gemini, OpenRouter, Ollama), poner o borrar claves y elegir modelos. Con «Probar conexión» lo compruebas antes de guardar, y al guardar se aplica al momento, sin reiniciar. Las claves se guardan cifradas.
+- Abrir o cerrar el registro de cuentas nuevas.
+- Reanalizar las prendas cuyo análisis falló (útil tras cambiar de API).
+- Ver y borrar usuarios.
+
+### Actualización automática
+
+`deploy/install-autoupdate.sh` instala un temporizador de systemd que cada 10 minutos mira si hay cambios en GitHub; si los hay, los descarga y reconstruye la app (tarda un par de minutos, la base de datos y las fotos se conservan). Las sesiones de los usuarios siguen abiertas.
+
+```bash
+systemctl list-timers modanet-update.timer       # cuándo es la próxima comprobación
+journalctl -u modanet-update -n 50               # qué ha actualizado
+./deploy/auto-update.sh --force                  # actualizar ya
+sudo systemctl disable --now modanet-update.timer   # desactivarla
+```
+
+Para usarla fuera de casa necesitas una dirección accesible desde internet, por ejemplo con [Tailscale](https://tailscale.com). No abras el puerto del panel a internet.
 
 ## App Android
 

@@ -1,15 +1,25 @@
-# Despliegue en tu servidor:  cp .env.example .env  (rellena JWT_SECRET y ANTHROPIC_API_KEY)
+# Despliegue en tu servidor:  cp .env.example .env  (rellena JWT_SECRET, PANEL_PASSWORD y ANTHROPIC_API_KEY)
 #                             docker compose up -d --build
-# La app queda en http://IP-DEL-SERVIDOR:3000
+# La app queda en http://IP-DEL-SERVIDOR:3000 y el panel en http://IP-DEL-SERVIDOR:3001
+# Actualización automática cada 10 min:  sudo ./deploy/install-autoupdate.sh
 
 services:
   modanet:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-}
+        BUILD_TIME: ${BUILD_TIME:-}
     restart: unless-stopped
     ports:
-      - '${MODANET_PORT:-3000}:3000'
+      - '${MODANET_PORT:-3000}:3000'   # la app
+      - '${PANEL_PORT:-3001}:3001'     # el panel de control
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'   # por si usas Ollama en el propio servidor
     env_file: .env
     environment:
+      PORT: 3000
+      PANEL_PORT: 3001
       DATABASE_URL: postgres://modanet:${POSTGRES_PASSWORD:-modanet}@db:5432/modanet
       DATA_DIR: /data
     volumes:

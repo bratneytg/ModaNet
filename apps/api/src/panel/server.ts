@@ -1,0 +1,81 @@
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyServerOptions } from 'fastify';
+import { z } from 'zod';
+import type { AppContext } from '../context';
+import { AppError, errorHandler, parse } from '../lib/errors';
+import { AI_PROVIDERS } from '../services/settings';
+import { checkPassword, clearCookie, isLoggedIn, requirePanelSession, sessionCookie } from './auth';
+import { panelPage } from './page';
+import { PanelService } from './service';
+
+const model = z.string().trim().min(1).max(120);
+const aiPatchSchema = z.object({
+  provider: z.enum(AI_PROVIDERS).optional(),
+  anthropicApiKey: z.string().trim().max(300).nullable().optional(),
+  openaiApiKey: z.string().trim().max(300).nullable().optional(),
+  openaiBaseUrl: z.url({ message: 'La URL de la API no es válida' }).max(300).optional(),
+  visionModel: model.optional(),
+  stylistModel: model.optional(),
+});
+
+/**
+ * Panel de control de ModaNet: un servidor aparte, en su propio puerto (PANEL_PORT),
+ * que comparte la base de datos y la configuración con la app. Entra con PANEL_PASSWORD.
+ */
+export async function buildPanel(ctx: AppContext, opts: { logger?: FastifyServerOptions['logger'] } = {}) {
+  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
+  const service = new PanelService(ctx);
+  app.setErrorHandler(errorHandler);
+  await app.register(rateLimit, { global: false });
+
+  app.get('/', async (_req, reply) =>
+    reply.header('Content-Type', 'text/html; charset=utf-8').header('Cache-Control', 'no-store').send(panelPage()),
+  );
+
+  app.post('/login', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { password } = parse(z.object({ password: z.string().min(1).max(200) }), req.body);
+    if (!checkPassword(ctx.config, password)) {
+      throw new AppError(401, 'invalid_password', 'Contraseña incorrecta');
+    }
+    return reply.header('Set-Cookie', sessionCookie(ctx.config)).send({ ok: true });
+  });
+
+  app.post('/logout', async (_req, reply) => reply.header('Set-Cookie', clearCookie()).send({ ok: true }));
+
+  app.get('/session', async (req) => ({ loggedIn: isLoggedIn(ctx.config, req) }));
+
+  await app.register(
+    async (api) => {
+      api.addHook('onRequest', requirePanelSession(ctx.config));
+
+      api.get('/overview', async () => service.overview());
+      api.get('/users', async () => ({ users: await service.users() }));
+      api.delete('/users/:id', async (req) => {
+        const { id } = parse(z.object({ id: z.uuid() }), req.params);
+        await service.deleteUser(id);
+        return { ok: true };
+      });
+
+      api.get('/settings', async () => ({
+        ai: ctx.settings.publicAi,
+        active: ctx.ai.name,
+        warning: ctx.aiWarning,
+        registrationOpen: ctx.settings.registrationOpen,
+      }));
+      api.put('/settings/ai', async (req) => service.saveAi(parse(aiPatchSchema, req.body)));
+      api.post('/settings/ai/test', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) =>
+        service.testAi(parse(aiPatchSchema, req.body ?? {})),
+      );
+      api.put('/settings/registration', async (req) => {
+        const { open } = parse(z.object({ open: z.boolean() }), req.body);
+        await ctx.settings.setRegistrationOpen(open);
+        return { registrationOpen: open };
+      });
+
+      api.post('/garments/retry-failed', async () => ({ requeued: await service.retryFailedAnalyses() }));
+    },
+    { prefix: '/api' },
+  );
+
+  return app;
+}

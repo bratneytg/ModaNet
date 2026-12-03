@@ -72,7 +72,7 @@ export function multipart(files: { field?: string; filename: string; type: strin
   return { payload: Buffer.concat(chunks), headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } };
 }
 
-export async function createTestApp(ai: AIProvider = new FakeAI()) {
+export async function createTestApp(ai: AIProvider = new FakeAI(), extraEnv: Record<string, string> = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'modanet-test-'));
   const config = loadConfig({
     __skipDotEnv: '1',
@@ -84,6 +84,7 @@ export async function createTestApp(ai: AIProvider = new FakeAI()) {
     ANTHROPIC_API_KEY: undefined,
     STORAGE_DRIVER: 'local',
     WEB_DIST_DIR: path.join(dir, 'no-web'),
+    ...extraEnv,
   });
   const ctx: AppContext = await createContext(config, { inMemoryDb: !config.DATABASE_URL, ai });
   const app = await buildApp(ctx);

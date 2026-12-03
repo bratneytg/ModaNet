@@ -1,4 +1,13 @@
-import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  scrypt,
+  timingSafeEqual,
+  type ScryptOptions,
+} from 'node:crypto';
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 } as const;
 
@@ -37,4 +46,26 @@ export function safeEqual(a: string, b: string): boolean {
   const ba = Buffer.from(a);
   const bb = Buffer.from(b);
   return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
+
+/** Cifrado simétrico (AES-256-GCM) para guardar secretos en la base de datos, p. ej. claves de API. */
+export function encryptSecret(secret: string, plain: string): string {
+  const key = createHash('sha256').update(`settings:${secret}`).digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  return `enc1:${Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64')}`;
+}
+
+export function decryptSecret(secret: string, value: string): string | null {
+  if (!value.startsWith('enc1:')) return null;
+  try {
+    const raw = Buffer.from(value.slice(5), 'base64');
+    const key = createHash('sha256').update(`settings:${secret}`).digest();
+    const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+  } catch {
+    return null; // el secreto del servidor cambió: la clave guardada ya no se puede leer
+  }
 }

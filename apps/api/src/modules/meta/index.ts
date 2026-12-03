@@ -6,18 +6,18 @@ export const metaModule: AppModule = {
   name: 'meta',
   prefix: '/api',
   async routes(app) {
-    const { config, ai, dbKind, storage } = app.ctx;
+    const ctx = app.ctx;
 
-    app.get('/health', async () => ({ ok: true, db: dbKind, storage: storage.kind }));
+    app.get('/health', async () => ({ ok: true, db: ctx.dbKind, storage: ctx.storage.kind }));
 
     app.get(
       '/meta',
       async (): Promise<MetaDTO> => ({
         name: 'ModaNet',
-        version: config.version,
-        ai: { provider: ai.name, usesRealAi: ai.usesRealAi },
-        registrationOpen: config.REGISTRATION_OPEN,
-        limits: { maxUploadMb: config.MAX_UPLOAD_MB, maxFilesPerUpload: config.MAX_FILES_PER_UPLOAD },
+        version: ctx.config.version,
+        ai: { provider: ctx.ai.name, usesRealAi: ctx.ai.usesRealAi },
+        registrationOpen: ctx.settings.registrationOpen,
+        limits: { maxUploadMb: ctx.config.MAX_UPLOAD_MB, maxFilesPerUpload: ctx.config.MAX_FILES_PER_UPLOAD },
       }),
     );
   },

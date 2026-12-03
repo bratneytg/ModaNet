@@ -71,12 +71,18 @@ Los prompts están en `apps/api/src/services/ai/prompts.ts`, separados del códi
 
 | Pieza | Interfaz | Implementaciones | Dónde se elige |
 | --- | --- | --- | --- |
-| IA | `AIProvider` | `AnthropicProvider`, `RulesProvider` | `services/ai/index.ts` |
+| IA | `AIProvider` | `AnthropicProvider`, `OpenAICompatibleProvider`, `RulesProvider` | `services/ai/index.ts` + panel |
 | Fotos | `StorageDriver` | `LocalStorage`, `S3Storage` | `services/storage/index.ts` |
 | Base de datos | Drizzle (Postgres) | Postgres real, PGlite embebido | `DATABASE_URL` |
 | Trabajos | `JobQueue` | en memoria | `services/jobs/queue.ts` |
 
-Para usar otro modelo (OpenAI, Gemini, uno local) implementa `AIProvider`. Cuando haya varios servidores, cambia `JobQueue` por BullMQ o pg-boss manteniendo `register`/`enqueue`.
+OpenAI, Gemini, OpenRouter y Ollama ya funcionan con `OpenAICompatibleProvider` (todas hablan el mismo formato). Para otra API distinta, extiende `ToolCallingProvider` (`services/ai/structured.ts`) implementando sólo `callTool`: los prompts, la validación y el saneado se comparten.
+
+## Ajustes y panel de control
+
+- `services/settings.ts`: los ajustes parten del `.env` y el panel los sobrescribe; se guardan en la tabla `settings` (claves de API cifradas con AES-GCM a partir de `JWT_SECRET`).
+- `src/panel/`: segundo servidor Fastify en `PANEL_PORT`, mismo proceso y misma base de datos. Sesión por cookie firmada (12 h) tras introducir `PANEL_PASSWORD`. Al cambiar la IA se llama a `ctx.reloadAi()`, por eso el código lee siempre `ctx.ai` en el momento de usarlo.
+- `deploy/auto-update.sh` + `install-autoupdate.sh`: temporizador de systemd en el servidor que hace `git pull` y `docker compose up -d --build` si hay cambios. Cuando haya varios servidores, cambia `JobQueue` por BullMQ o pg-boss manteniendo `register`/`enqueue`.
 
 ## Seguridad
 
