@@ -60,9 +60,9 @@ jobs:
         working-directory: apps/web/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
           mkdir -p "$GITHUB_WORKSPACE/out"
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/ModaNet-$VERSION_NAME.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/out/ModaNet-$VERSION_NAME.apk"
 
       - uses: actions/upload-artifact@v5
         with:

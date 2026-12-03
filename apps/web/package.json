@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "android:sync": "vite build && cap sync android",
     "android:open": "cap open android",
-    "android:apk": "vite build && cap sync android && cd android && ./gradlew assembleDebug",
+    "android:apk": "vite build && cap sync android && cd android && ./gradlew assembleRelease",
     "android:assets": "node scripts/android-assets.mjs"
   },
   "dependencies": {

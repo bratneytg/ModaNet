@@ -24,7 +24,7 @@ npm run android:sync        # compila la web y la copia al proyecto Android
 npm run android:open        # abre Android Studio → Run ▶ con el móvil conectado
 ```
 
-O directamente por consola: `cd apps/web/android` y `.\gradlew assembleDebug`. El APK queda en `app/build/outputs/apk/debug/`.
+O directamente por consola: `cd apps/web/android` y `.\gradlew assembleRelease`. El APK queda en `app/build/outputs/apk/release/`.
 
 Para probar contra tu PC en desarrollo, en la pantalla de acceso pon `http://IP-DE-TU-PC:3000` (con `npm run dev` arrancado).
 
