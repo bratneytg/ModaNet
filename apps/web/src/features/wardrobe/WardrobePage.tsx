@@ -7,6 +7,7 @@ import { ErrorNote, Notice, PageHeader, Spinner, cx } from '../../components/ui'
 import { errorMessage } from '../../lib/api';
 import { useGarments, useMeta, useUploadGarments } from './api';
 import { GarmentTile } from './GarmentTile';
+import { WardrobeHero } from './WardrobeHero';
 
 type Filter = GarmentCategory | 'all' | 'favorites';
 
@@ -70,13 +71,8 @@ export function WardrobePage() {
       {isLoading && <Spinner />}
       {error && <ErrorNote>{errorMessage(error)}</ErrorNote>}
 
-      {garments && garments.length === 0 && (
-        <div className="mt-10 max-w-md">
-          <h2 className="text-2xl font-bold">Empieza por tu ropa favorita</h2>
-          <p className="mt-2 text-stone">
-            Haz una foto a cada prenda sobre un fondo liso, o elige varias de la galería. La IA las reconoce y las ordena por ti.
-          </p>
-        </div>
+      {garments && (
+        <WardrobeHero garments={garments} />
       )}
 
       {garments && garments.length > 0 && (
@@ -110,8 +106,8 @@ export function WardrobePage() {
             <p className="text-stone">Nada coincide con este filtro.</p>
           ) : (
             <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {visible.map((g) => (
-                <GarmentTile key={g.id} garment={g} />
+              {visible.map((g, i) => (
+                <GarmentTile key={g.id} garment={g} index={i} />
               ))}
             </div>
           )}

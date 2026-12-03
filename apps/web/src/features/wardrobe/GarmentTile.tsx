@@ -3,15 +3,16 @@ import { Heart, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router';
 import { mediaUrl } from '../../lib/api';
 
-export function GarmentTile({ garment }: { garment: GarmentDTO }) {
+export function GarmentTile({ garment, index = 0 }: { garment: GarmentDTO; index?: number }) {
   const busy = garment.aiStatus === 'pending' || garment.aiStatus === 'processing';
   return (
     <Link
       to={`/wardrobe/${garment.id}`}
       className="group block rounded-xl focus-visible:outline-offset-4"
+      style={{ animation: `tile-in 420ms cubic-bezier(.2,.8,.3,1) ${Math.min(index, 16) * 45}ms both` }}
       aria-label={`${garment.name}, ${CATEGORY_LABELS[garment.category]}`}
     >
-      <div className="relative aspect-square overflow-hidden rounded-xl border border-line bg-paper">
+      <div className="relative aspect-square overflow-hidden rounded-xl border border-line bg-paper transition-[transform,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_10px_20px_-12px_rgba(36,48,94,.45)]">
         <img
           src={mediaUrl(garment.thumbUrl)}
           alt=""
