@@ -11,7 +11,6 @@ import {
   enableBiometricLogin,
   hasBiometricLogin,
 } from '../../lib/biometric';
-import { isNative } from '../../lib/platform';
 import { garmentKeys } from '../wardrobe/api';
 import { Rail, levelFor } from '../wardrobe/WardrobeHero';
 import { useAuth } from './AuthProvider';
@@ -75,6 +74,12 @@ export function AuthPage() {
   const [bio, setBio] = useState({ available: false, saved: false });
   const [rememberBio, setRememberBio] = useState(true);
   const justEntered = useRef(false);
+  const pressTimer = useRef<number | undefined>(undefined);
+  const startLongPress = () => {
+    window.clearTimeout(pressTimer.current);
+    pressTimer.current = window.setTimeout(() => setServerOpen(true), 800);
+  };
+  const cancelLongPress = () => window.clearTimeout(pressTimer.current);
   const autoPrompted = useRef(false);
 
   useEffect(() => {
@@ -157,13 +162,17 @@ export function AuthPage() {
   const mismatch = mode === 'register' && form.password2.length > 0 && form.password !== form.password2;
 
   return (
-    <main className="flex min-h-dvh flex-col items-center overflow-hidden px-4 pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <div className={cx('wardrobe-scene w-full max-w-[460px]', opening && 'is-open')}>
-        <div className="wardrobe-whole">
+    <main className="flex min-h-dvh justify-center overflow-hidden bg-chalk sm:py-6">
+      <div className={cx('wardrobe-scene flex min-h-dvh w-full max-w-[520px] flex-col sm:min-h-[calc(100dvh-3rem)]', opening && 'is-open')}>
+        <div className="wardrobe-whole flex flex-1 flex-col">
           {/* Cornisa con el nombre */}
           <div
-            className="relative z-10 mx-[-10px] rounded-t-xl px-4 pb-2.5 pt-3 text-center shadow-[0_4px_10px_-4px_rgba(0,0,0,.4)]"
+            className="relative z-10 select-none px-4 pb-3 pt-[max(0.9rem,env(safe-area-inset-top))] text-center shadow-[0_4px_10px_-4px_rgba(0,0,0,.4)] sm:mx-[-10px] sm:rounded-t-xl"
             style={{ ...TWILL, backgroundColor: '#1b2448' }}
+            onPointerDown={startLongPress}
+            onPointerUp={cancelLongPress}
+            onPointerLeave={cancelLongPress}
+            onContextMenu={(e) => e.preventDefault()}
           >
             <p className="font-display text-[2.6rem] font-extrabold leading-none tracking-tight text-chalk" style={{ fontVariationSettings: "'wdth' 78" }}>
               ModaNet
@@ -171,7 +180,7 @@ export function AuthPage() {
           </div>
 
           {/* Cuerpo del armario */}
-          <div className="relative overflow-hidden bg-[#141b38] px-[7%] pb-10 pt-24 shadow-[0_30px_50px_-30px_rgba(20,27,56,.8)]">
+          <div className="relative flex-1 overflow-hidden bg-[#141b38] px-[7%] pb-10 pt-24 shadow-[0_30px_50px_-30px_rgba(20,27,56,.8)]">
             {/* Interior: se ve al abrir */}
             <div className="absolute inset-0" style={{ ...TWILL, backgroundColor: '#2c3a6b' }} aria-hidden>
               <div className="wardrobe-light absolute inset-0 bg-[radial-gradient(80%_60%_at_50%_0%,rgba(244,196,48,.28),transparent_70%)]" />
@@ -299,27 +308,30 @@ export function AuthPage() {
             </div>
           </div>
 
-          {/* Zócalo y patas */}
-          <div className="relative mx-[-6px] h-4 rounded-b-md" style={{ ...TWILL, backgroundColor: '#1b2448' }} aria-hidden />
-          <div className="flex justify-between px-6" aria-hidden>
+          {/* Zócalo (y patas en pantallas grandes) */}
+          <div className="relative h-4 pb-[env(safe-area-inset-bottom)] sm:mx-[-6px] sm:rounded-b-md" style={{ ...TWILL, backgroundColor: '#1b2448' }} aria-hidden />
+          <div className="hidden justify-between px-6 sm:flex" aria-hidden>
             <span className="h-3 w-6 rounded-b-md bg-[#141b38]" />
             <span className="h-3 w-6 rounded-b-md bg-[#141b38]" />
           </div>
-          <div className="mx-auto mt-1 h-3 w-[90%] rounded-[50%] bg-denim/15 blur-sm" aria-hidden />
         </div>
       </div>
 
-      {(isNative || getServerUrl()) && !opening && (
-        <div className="mt-6 w-full max-w-[460px]">
-          {serverOpen ? (
-            <div className="rounded-xl border border-line bg-paper p-4">
-              <ServerSettings onSaved={() => setServerOpen(false)} />
+      {/* Ajuste oculto: mantén pulsado "ModaNet" para cambiar de servidor */}
+      {serverOpen && !opening && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-denim/60 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Servidor">
+          <div className="w-full max-w-md rounded-2xl bg-paper p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-bold">Servidor</h2>
+              {!needsServerUrl() && (
+                <button className="text-sm text-stone underline underline-offset-4" onClick={() => setServerOpen(false)}>
+                  Cerrar
+                </button>
+              )}
             </div>
-          ) : (
-            <button className="w-full text-center text-sm text-stone underline underline-offset-4" onClick={() => setServerOpen(true)}>
-              Servidor: {getServerUrl() || 'el de esta web'}
-            </button>
-          )}
+            <p className="mb-3 text-sm text-stone">Ahora: {getServerUrl() || 'el de esta web'}</p>
+            <ServerSettings onSaved={() => setServerOpen(false)} />
+          </div>
         </div>
       )}
     </main>
