@@ -1,0 +1,71 @@
+import type {
+  ColorName,
+  GarmentCategory,
+  Occasion,
+  OutfitContext,
+  OutfitRole,
+  Pattern,
+  Season,
+  Style,
+  UserProfile,
+} from '@modanet/shared';
+
+/** Ficha de una prenda tal y como la devuelve el analizador. */
+export interface GarmentAnalysis {
+  name: string;
+  category: GarmentCategory;
+  subcategory: string | null;
+  colors: ColorName[];
+  pattern: Pattern | null;
+  material: string | null;
+  seasons: Season[];
+  styles: Style[];
+  occasions: Occasion[];
+  formality: number | null;
+  warmth: number | null;
+  description: string | null;
+}
+
+/** Lo que el estilista sabe de cada prenda (sin imágenes, para escalar a armarios grandes). */
+export interface WardrobeItem extends GarmentAnalysis {
+  id: string;
+  favorite: boolean;
+}
+
+export interface OutfitGenerationRequest {
+  wardrobe: WardrobeItem[];
+  context: OutfitContext;
+  count: number;
+  /** Prendas que deben aparecer en todos los outfits. */
+  anchorIds: string[];
+  profile: UserProfile;
+  userName: string;
+  /** Foto personal (JPEG) para adaptar colores y siluetas a la persona. */
+  personalPhoto?: Buffer;
+}
+
+export interface GeneratedOutfit {
+  title: string;
+  description: string;
+  tips: string | null;
+  items: { garmentId: string; role: OutfitRole }[];
+}
+
+export interface OutfitGenerationResult {
+  outfits: GeneratedOutfit[];
+  warnings: string[];
+  source: 'ai' | 'rules';
+  generator: string;
+}
+
+/**
+ * Proveedor de IA. Hoy: Claude (Anthropic) y un generador por reglas sin IA.
+ * Para añadir otro (OpenAI, Gemini, un modelo local…) implementa esta interfaz
+ * y regístralo en ./index.ts — el resto de la app no cambia.
+ */
+export interface AIProvider {
+  readonly name: string;
+  readonly usesRealAi: boolean;
+  analyzeGarment(input: { image: Buffer; dominant?: { r: number; g: number; b: number } }): Promise<GarmentAnalysis>;
+  generateOutfits(req: OutfitGenerationRequest): Promise<OutfitGenerationResult>;
+}

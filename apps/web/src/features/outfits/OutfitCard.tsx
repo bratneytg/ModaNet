@@ -1,0 +1,108 @@
+import { OCCASION_LABELS, SEASON_LABELS, WEATHER_LABELS, type OutfitDTO } from '@modanet/shared';
+import { Bookmark, Star, Trash2 } from 'lucide-react';
+import { useToast } from '../../components/Toast';
+import { Button, cx } from '../../components/ui';
+import { useDeleteOutfit, useUpdateOutfit } from './api';
+import { FlatLay } from './FlatLay';
+
+function contextLine(o: OutfitDTO) {
+  const c = o.context;
+  const parts = [
+    c.season && SEASON_LABELS[c.season],
+    c.weathers?.length && c.weathers.map((w) => WEATHER_LABELS[w].toLowerCase()).join(' y '),
+    c.occasion && OCCASION_LABELS[c.occasion].toLowerCase(),
+  ].filter(Boolean) as string[];
+  const line = parts.join(', ');
+  return line ? line.charAt(0).toUpperCase() + line.slice(1) : null;
+}
+
+export function OutfitCard({
+  outfit,
+  animate,
+  deletable,
+  onChange,
+}: {
+  outfit: OutfitDTO;
+  animate?: boolean;
+  deletable?: boolean;
+  /** Para pantallas que guardan el outfit en su propio estado (resultados recién generados). */
+  onChange?(o: OutfitDTO): void;
+}) {
+  const update = useUpdateOutfit();
+  const remove = useDeleteOutfit();
+  const toast = useToast();
+  const ctx = contextLine(outfit);
+
+  const toggleSave = () =>
+    update.mutate(
+      { id: outfit.id, patch: { saved: !outfit.saved } },
+      {
+        onSuccess: (o) => {
+          onChange?.(o);
+          toast(o.saved ? 'Look guardado' : 'Quitado de guardados');
+        },
+      },
+    );
+
+  return (
+    <article className="overflow-hidden rounded-2xl border border-line bg-paper">
+      <div className="selvedge" aria-hidden />
+      <FlatLay items={outfit.items} animate={animate} />
+      <div className="p-5">
+        <h3 className="text-2xl font-bold tracking-tight">{outfit.title}</h3>
+        {(ctx || outfit.context.prompt) && (
+          <p className="mt-1 text-sm text-stone">
+            {ctx}
+            {ctx && outfit.context.prompt ? '. ' : ''}
+            {outfit.context.prompt && <q>{outfit.context.prompt}</q>}
+          </p>
+        )}
+        {outfit.description && <p className="mt-3 max-w-prose">{outfit.description}</p>}
+        {outfit.tips && <p className="mt-3 max-w-prose border-l-4 border-tape pl-3 text-[15px]">{outfit.tips}</p>}
+        {outfit.source === 'rules' && <p className="mt-3 text-xs text-stone">Creado con reglas básicas, sin IA.</p>}
+
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            variant={outfit.saved ? 'solid' : 'outline'}
+            icon={<Bookmark className={cx('size-4', outfit.saved && 'fill-chalk')} aria-hidden />}
+            onClick={toggleSave}
+            loading={update.isPending && update.variables?.patch.saved !== undefined}
+            aria-pressed={outfit.saved}
+          >
+            {outfit.saved ? 'Guardado' : 'Guardar look'}
+          </Button>
+          {outfit.saved && (
+            <div role="group" aria-label="Valoración" className="flex">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  aria-label={`Valorar con ${n} de 5`}
+                  aria-pressed={outfit.rating === n}
+                  onClick={() =>
+                    update.mutate({ id: outfit.id, patch: { rating: outfit.rating === n ? null : n } }, { onSuccess: onChange })
+                  }
+                  className="grid size-9 place-items-center"
+                >
+                  <Star className={cx('size-5', (outfit.rating ?? 0) >= n ? 'fill-tape text-tape-deep' : 'text-line')} />
+                </button>
+              ))}
+            </div>
+          )}
+          {deletable && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto"
+              icon={<Trash2 className="size-4" aria-hidden />}
+              loading={remove.isPending}
+              onClick={() => confirm('¿Borrar este outfit?') && remove.mutate(outfit.id, { onSuccess: () => toast('Outfit borrado') })}
+            >
+              Borrar
+            </Button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}

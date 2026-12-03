@@ -1,0 +1,102 @@
+import type {
+  ColorName,
+  GarmentCategory,
+  Occasion,
+  OutfitRole,
+  Pattern,
+  Season,
+  Style,
+} from './catalog';
+import type { OutfitContext, UserProfile } from './schemas';
+
+/** Respuestas de la API (DTOs). Fechas en ISO 8601. */
+
+export interface UserDTO {
+  id: string;
+  email: string;
+  name: string;
+  profile: UserProfile;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  user: UserDTO;
+  accessToken: string;
+  refreshToken: string;
+  /** Epoch en milisegundos. */
+  accessTokenExpiresAt: number;
+}
+
+export type AiStatus = 'pending' | 'processing' | 'done' | 'failed';
+
+export interface GarmentDTO {
+  id: string;
+  name: string;
+  category: GarmentCategory;
+  subcategory: string | null;
+  colors: ColorName[];
+  pattern: Pattern | null;
+  material: string | null;
+  seasons: Season[];
+  styles: Style[];
+  occasions: Occasion[];
+  formality: number | null;
+  warmth: number | null;
+  brand: string | null;
+  notes: string | null;
+  description: string | null;
+  favorite: boolean;
+  aiStatus: AiStatus;
+  aiError: string | null;
+  imageUrl: string;
+  thumbUrl: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PhotoDTO {
+  id: string;
+  imageUrl: string;
+  thumbUrl: string;
+  isPrimary: boolean;
+  caption: string | null;
+  createdAt: string;
+}
+
+export interface OutfitItemDTO {
+  role: OutfitRole;
+  position: number;
+  /** null si la prenda se borró del armario después de crear el outfit. */
+  garment: GarmentDTO | null;
+}
+
+export interface OutfitDTO {
+  id: string;
+  title: string;
+  description: string;
+  tips: string | null;
+  context: OutfitContext;
+  source: 'ai' | 'rules' | 'manual';
+  saved: boolean;
+  rating: number | null;
+  createdAt: string;
+  items: OutfitItemDTO[];
+}
+
+export interface GenerateOutfitsResponse {
+  outfits: OutfitDTO[];
+  /** Avisos para mostrar al usuario (p. ej. "faltan zapatos en tu armario"). */
+  warnings: string[];
+}
+
+export interface MetaDTO {
+  name: 'ModaNet';
+  version: string;
+  ai: { provider: string; usesRealAi: boolean };
+  registrationOpen: boolean;
+  limits: { maxUploadMb: number; maxFilesPerUpload: number };
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; details?: unknown };
+}

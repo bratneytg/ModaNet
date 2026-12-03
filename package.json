@@ -1,0 +1,27 @@
+{
+  "name": "modanet",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ModaNet: tu armario digital con outfits generados por IA (web + Android)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w @modanet/api\" \"npm run dev -w @modanet/web\"",
+    "build": "npm run build -w @modanet/web && npm run build -w @modanet/api",
+    "start": "npm run start -w @modanet/api",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:generate": "npm run db:generate -w @modanet/api",
+    "android:sync": "npm run android:sync -w @modanet/web",
+    "android:open": "npm run android:open -w @modanet/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "~5.9.3"
+  }
+}

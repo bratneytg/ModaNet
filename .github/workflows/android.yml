@@ -1,0 +1,81 @@
+name: APK Android
+
+# Compila el APK de ModaNet en cada cambio de la app y lo publica en "Releases".
+# Desde el móvil: github.com/<usuario>/ModaNet/releases/latest → descarga el .apk → instálalo.
+#
+# Opcional: en Settings → Secrets and variables → Actions → Variables, crea MODANET_API_URL
+# con la dirección de tu servidor (p. ej. https://modanet.tudominio.com) y la app ya vendrá
+# configurada. Si no, la app te pedirá la dirección al abrirla.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/shared/**'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Compilar APK
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - run: npm ci
+
+      - name: Compilar la web
+        run: npm run build -w @modanet/web
+        env:
+          VITE_API_URL: ${{ vars.MODANET_API_URL }}
+
+      - name: Copiar la web al proyecto Android
+        working-directory: apps/web
+        run: npx cap sync android
+
+      - name: Compilar APK
+        working-directory: apps/web/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/ModaNet-$VERSION_NAME.apk"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ModaNet-${{ env.VERSION_NAME }}
+          path: out/*.apk
+
+      - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-v$VERSION_NAME" out/*.apk \
+            --title "ModaNet Android $VERSION_NAME" \
+            --notes "APK compilado automáticamente desde ${GITHUB_SHA::7}. Descárgalo desde el móvil e instálalo (permite instalar apps de origen desconocido)." \
+            --target "$GITHUB_SHA" \
+            --latest

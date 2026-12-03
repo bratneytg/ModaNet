@@ -1,0 +1,38 @@
+# Despliegue en tu servidor:  cp .env.example .env  (rellena JWT_SECRET y ANTHROPIC_API_KEY)
+#                             docker compose up -d --build
+# La app queda en http://IP-DEL-SERVIDOR:3000
+
+services:
+  modanet:
+    build: .
+    restart: unless-stopped
+    ports:
+      - '${MODANET_PORT:-3000}:3000'
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://modanet:${POSTGRES_PASSWORD:-modanet}@db:5432/modanet
+      DATA_DIR: /data
+    volumes:
+      - modanet-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: modanet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-modanet}
+      POSTGRES_DB: modanet
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U modanet -d modanet']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  modanet-data:
+  db-data:
