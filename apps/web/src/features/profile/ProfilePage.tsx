@@ -1,10 +1,11 @@
 import { STYLE_LABELS, STYLES, changePasswordSchema, type Style } from '@modanet/shared';
-import { LogOut, Star, Trash2 } from 'lucide-react';
+import { Fingerprint, LogOut, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PhotoPicker } from '../../components/PhotoPicker';
 import { useToast } from '../../components/Toast';
 import { Button, ChipGroup, ErrorNote, PageHeader, Section, Spinner, cx } from '../../components/ui';
 import { errorMessage, getServerUrl, mediaUrl, request } from '../../lib/api';
+import { biometricAvailable, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin } from '../../lib/biometric';
 import { isNative } from '../../lib/platform';
 import { useAuth } from '../auth/AuthProvider';
 import { ServerSettings } from '../auth/ServerSettings';
@@ -26,6 +27,7 @@ export function ProfilePage() {
 
       <PhotosSection />
       <StyleSection />
+      {isNative && <BiometricSection />}
 
       <Section title="Servidor">
         {isNative ? (
@@ -159,7 +161,7 @@ function StyleSection() {
 }
 
 function AccountSection() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const toast = useToast();
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [delPw, setDelPw] = useState('');
@@ -173,6 +175,7 @@ function AccountSection() {
     setBusy('pw');
     try {
       await request('/api/me/password', { method: 'POST', body: parsed.data });
+      if (user && (await hasBiometricLogin())) await enableBiometricLogin(user.email, parsed.data.newPassword);
       setPw({ currentPassword: '', newPassword: '' });
       toast('Contraseña cambiada');
     } catch (err) {
@@ -188,6 +191,7 @@ function AccountSection() {
     setBusy('delete');
     try {
       await request('/api/me', { method: 'DELETE', body: { password: delPw } });
+      await disableBiometricLogin();
       await logout();
     } catch (err) {
       setError(errorMessage(err));
@@ -242,6 +246,82 @@ function AccountSection() {
           </Button>
         </div>
       </details>
+    </Section>
+  );
+}
+
+function BiometricSection() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [state, setState] = useState<{ available: boolean; saved: boolean } | null>(null);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void Promise.all([biometricAvailable(), hasBiometricLogin()]).then(([available, saved]) => setState({ available, saved }));
+  }, []);
+
+  if (!state) return null;
+
+  const activate = async () => {
+    if (!user) return;
+    setBusy(true);
+    setError('');
+    try {
+      // Se comprueba la contraseña antes de guardarla.
+      const check = await request<{ refreshToken: string }>('/api/auth/login', {
+        method: 'POST',
+        body: { email: user.email, password },
+        auth: false,
+      });
+      void request('/api/auth/logout', { method: 'POST', body: { refreshToken: check.refreshToken }, auth: false }).catch(() => {});
+      await enableBiometricLogin(user.email, password);
+      setPassword('');
+      setState({ ...state, saved: true });
+      toast('Huella activada');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deactivate = async () => {
+    await disableBiometricLogin();
+    setState({ ...state, saved: false });
+    toast('Huella desactivada');
+  };
+
+  return (
+    <Section title="Entrar con huella" hint="Tu email y tu contraseña se guardan cifrados en este móvil y sólo se abren con tu huella.">
+      {!state.available ? (
+        <p className="text-sm text-stone">Este móvil no tiene huella configurada. Actívala en los ajustes de Android.</p>
+      ) : state.saved ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-2 text-[15px]">
+            <Fingerprint className="size-5" aria-hidden /> Activada en este móvil
+          </span>
+          <Button variant="danger" size="sm" onClick={deactivate}>
+            Desactivar
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="block min-w-56 flex-1">
+            <span className="label">Tu contraseña</span>
+            <input className="field" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          <Button variant="solid" icon={<Fingerprint className="size-5" aria-hidden />} onClick={activate} loading={busy} disabled={!password}>
+            Activar huella
+          </Button>
+          {error && (
+            <div className="w-full">
+              <ErrorNote>{error}</ErrorNote>
+            </div>
+          )}
+        </div>
+      )}
     </Section>
   );
 }

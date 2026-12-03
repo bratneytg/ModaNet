@@ -51,7 +51,7 @@ const fillFor = (g: GarmentDTO) => {
   return c === 'multicolor' ? 'url(#rail-multi)' : COLORS[c];
 };
 
-function Rail({ garments, level }: { garments: GarmentDTO[]; level: Level }) {
+export function Rail({ garments, level }: { garments: GarmentDTO[]; level: Level }) {
   const hanging = garments.filter((g) => g.category !== 'footwear');
   const shoes = garments.filter((g) => g.category === 'footwear').slice(0, 4);
   const slots = SLOTS[level];
