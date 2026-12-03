@@ -10,6 +10,8 @@ COPY apps/web/package.json apps/web/
 RUN npm ci
 COPY . .
 RUN npm run build
+# Base de datos embebida ya creada: arrancar luego necesita mucha menos RAM.
+RUN DATA_DIR=/app/seed-data node apps/api/dist/scripts/init-db.js
 
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
@@ -24,7 +26,7 @@ RUN npm ci --omit=dev --workspace @modanet/api && npm cache clean --force
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY --from=build /app/apps/api/drizzle apps/api/drizzle
 COPY --from=build /app/apps/web/dist apps/web/dist
-RUN mkdir -p /data && chown node:node /data
+COPY --from=build --chown=node:node /app/seed-data /data
 USER node
 VOLUME /data
 EXPOSE 3000
