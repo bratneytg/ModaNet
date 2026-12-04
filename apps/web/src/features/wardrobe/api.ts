@@ -8,7 +8,8 @@ export const garmentKeys = {
   one: (id: string) => ['garments', 'one', id] as const,
 };
 
-const isBusy = (g: GarmentDTO) => g.aiStatus === 'pending' || g.aiStatus === 'processing';
+const isBusy = (g: GarmentDTO) =>
+  g.aiStatus === 'pending' || g.aiStatus === 'processing' || g.cutoutStatus === 'pending' || g.cutoutStatus === 'processing';
 
 export function useMeta() {
   return useQuery({ queryKey: ['meta'], queryFn: () => request<MetaDTO>('/api/meta', { auth: false }), staleTime: 5 * 60_000 });

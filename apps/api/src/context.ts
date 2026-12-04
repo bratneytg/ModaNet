@@ -1,6 +1,8 @@
+import path from 'node:path';
 import type { AppConfig } from './config/env';
 import { createDatabase, type Database } from './db/client';
 import { createAI, type AIProvider } from './services/ai';
+import { NoCutout, SilhouetteCutout, type CutoutProvider } from './services/imaging/cutout';
 import { JobQueue } from './services/jobs/queue';
 import { SettingsService } from './services/settings';
 import { createStorage, type StorageDriver } from './services/storage';
@@ -16,6 +18,8 @@ export interface AppContext {
   dbKind: 'postgres' | 'pglite';
   storage: StorageDriver;
   ai: AIProvider;
+  /** Quita el fondo de las fotos de las prendas. */
+  cutout: CutoutProvider;
   /** Aviso si la IA configurada no se pudo usar (p. ej. falta la clave). */
   aiWarning: string | null;
   settings: SettingsService;
@@ -28,7 +32,7 @@ export interface AppContext {
 
 export async function createContext(
   config: AppConfig,
-  overrides: Partial<Pick<AppContext, 'ai' | 'storage'>> & { inMemoryDb?: boolean } = {},
+  overrides: Partial<Pick<AppContext, 'ai' | 'storage' | 'cutout'>> & { inMemoryDb?: boolean } = {},
 ): Promise<AppContext> {
   const handle = await createDatabase({
     url: config.DATABASE_URL,
@@ -45,6 +49,11 @@ export async function createContext(
     dbKind: handle.kind,
     storage: overrides.storage ?? createStorage(config),
     ai: initial.provider,
+    cutout:
+      overrides.cutout ??
+      (config.CUTOUT_ENABLED
+        ? new SilhouetteCutout(path.join(config.dataDir, 'models'), config.CUTOUT_MODEL_URL)
+        : new NoCutout()),
     aiWarning: initial.warning,
     settings: settingsService,
     jobs,

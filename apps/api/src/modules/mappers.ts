@@ -33,6 +33,7 @@ export async function toGarmentDTO(storage: StorageDriver, g: GarmentRow): Promi
     favorite: g.favorite,
     aiStatus: g.aiStatus,
     aiError: g.aiError,
+    cutoutStatus: g.cutoutStatus,
     imageUrl,
     thumbUrl,
     createdAt: g.createdAt.toISOString(),

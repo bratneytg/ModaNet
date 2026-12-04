@@ -27,6 +27,7 @@ export const storageKeys = {
   garment: (userId: string, garmentId: string) => ({
     main: `users/${userId}/garments/${garmentId}/main.webp`,
     thumb: `users/${userId}/garments/${garmentId}/thumb.webp`,
+    original: `users/${userId}/garments/${garmentId}/original.webp`,
   }),
   photo: (userId: string, photoId: string) => ({
     main: `users/${userId}/photos/${photoId}/main.webp`,

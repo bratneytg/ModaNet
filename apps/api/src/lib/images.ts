@@ -47,12 +47,13 @@ export async function processUpload(input: Buffer): Promise<ProcessedImage> {
 /** Versión ligera en JPEG para enviar a la IA (menos tokens, formato universal). */
 export async function toAiImage(input: Buffer, maxSize = 1024): Promise<Buffer> {
   return sharp(input)
+    .flatten({ background: '#ffffff' })
     .resize({ width: maxSize, height: maxSize, fit: 'inside', withoutEnlargement: true })
     .jpeg({ quality: 85 })
     .toBuffer();
 }
 
 export async function dominantColor(input: Buffer) {
-  const { dominant } = await sharp(input).resize(64, 64, { fit: 'inside' }).stats();
+  const { dominant } = await sharp(input).flatten({ background: '#ffffff' }).resize(64, 64, { fit: 'inside' }).stats();
   return dominant;
 }

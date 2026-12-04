@@ -29,6 +29,11 @@ const envSchema = z.object({
   MAX_UPLOAD_MB: z.coerce.number().positive().default(15),
   MAX_FILES_PER_UPLOAD: z.coerce.number().int().positive().default(20),
 
+  /** Quitar el fondo de las fotos de las prendas (modelo local, se descarga la primera vez). */
+  CUTOUT_ENABLED: bool.default(true),
+  /** Dónde descargar el modelo de recorte si se quiere alojar en otro sitio. */
+  CUTOUT_MODEL_URL: z.string().optional(),
+
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   S3_BUCKET: z.string().optional(),
   S3_REGION: z.string().default('auto'),

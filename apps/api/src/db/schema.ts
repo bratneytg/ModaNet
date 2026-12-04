@@ -1,5 +1,6 @@
 import type {
   AiStatus,
+  CutoutStatus,
   ColorName,
   GarmentCategory,
   Occasion,
@@ -78,6 +79,9 @@ export const garments = pgTable(
     thumbKey: text('thumb_key').notNull(),
     aiStatus: text('ai_status').$type<AiStatus>().notNull().default('pending'),
     aiError: text('ai_error'),
+    /** Foto tal y como se subió, guardada al quitar el fondo (así se puede volver atrás). */
+    originalKey: text('original_key'),
+    cutoutStatus: text('cutout_status').$type<CutoutStatus>().notNull().default('pending'),
     ...timestamps,
   },
   (t) => [index('garments_user_idx').on(t.userId, t.createdAt), index('garments_user_category_idx').on(t.userId, t.category)],

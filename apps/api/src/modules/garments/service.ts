@@ -11,6 +11,7 @@ import { storageKeys } from '../../services/storage';
 import { toGarmentDTO } from '../mappers';
 
 export const ANALYZE_JOB = 'garment.analyze';
+export const CUTOUT_JOB = 'garment.cutout';
 
 export interface GarmentFilters {
   category?: GarmentRow['category'];
@@ -76,7 +77,10 @@ export class GarmentService {
         else throw err;
       }
     }
-    for (const g of created) await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: g.id, mode: 'initial', lang }, { userId });
+    for (const g of created) {
+      await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: g.id, mode: 'initial', lang }, { userId });
+      await this.ctx.jobs.enqueue(CUTOUT_JOB, { garmentId: g.id }, { userId });
+    }
     return { garments: await Promise.all(created.map(this.toDTO)), rejected };
   }
 
@@ -113,7 +117,8 @@ export class GarmentService {
     if (!row) return; // borrada mientras esperaba
     await this.ctx.db.update(garments).set({ aiStatus: 'processing' }).where(eq(garments.id, garmentId));
     try {
-      const obj = await this.ctx.storage.get(row.imageKey);
+      // Se analiza la foto original (con su fondo), no el recorte.
+      const obj = await this.ctx.storage.get(row.originalKey ?? row.imageKey);
       if (!obj) throw new Error('La imagen de la prenda no existe en el almacenamiento');
       const [image, dominant] = await Promise.all([toAiImage(obj.body), dominantColor(obj.body)]);
       const analysis = await this.ctx.ai.analyzeGarment({ image, dominant, lang });
@@ -137,6 +142,41 @@ export class GarmentService {
   }
 
   /**
+   * Trabajo en segundo plano: quita el fondo de la foto y deja sólo la prenda. La foto original
+   * se guarda aparte. Si no se puede separar la prenda del fondo, la foto se queda como estaba.
+   */
+  async cutout(garmentId: string, lastAttempt = true) {
+    const [row] = await this.ctx.db.select().from(garments).where(eq(garments.id, garmentId));
+    if (!row || row.cutoutStatus === 'done' || row.cutoutStatus === 'skipped') return;
+    // El recorte no cambia la ficha: se conserva updatedAt para no pisar lo que se esté editando.
+    const quiet = { updatedAt: row.updatedAt };
+    await this.ctx.db.update(garments).set({ cutoutStatus: 'processing', ...quiet }).where(eq(garments.id, garmentId));
+    try {
+      const source = await this.ctx.storage.get(row.originalKey ?? row.imageKey);
+      if (!source) throw new Error('La imagen de la prenda no existe en el almacenamiento');
+      const result = await this.ctx.cutout.remove(source.body);
+      if (!result) {
+        await this.ctx.db.update(garments).set({ cutoutStatus: 'skipped', ...quiet }).where(eq(garments.id, garmentId));
+        return;
+      }
+      const originalKey = row.originalKey ?? storageKeys.garment(row.userId, row.id).original;
+      if (!row.originalKey) await this.ctx.storage.put(originalKey, source.body, 'image/webp');
+      await this.ctx.storage.put(row.imageKey, result.main, 'image/webp');
+      await this.ctx.storage.put(row.thumbKey, result.thumb, 'image/webp');
+      await this.ctx.db
+        .update(garments)
+        .set({ originalKey, cutoutStatus: 'done', ...quiet })
+        .where(eq(garments.id, garmentId));
+    } catch (err) {
+      await this.ctx.db
+        .update(garments)
+        .set({ cutoutStatus: lastAttempt ? 'failed' : 'pending', ...quiet })
+        .where(eq(garments.id, garmentId));
+      throw err;
+    }
+  }
+
+  /**
    * Prendas que esperan análisis pero no tienen trabajo en la cola (p. ej. subidas antes de que
    * la cola se guardara en la base de datos). Lo demás lo retoma la propia cola al arrancar.
    */
@@ -151,6 +191,19 @@ export class GarmentService {
         ),
       );
     for (const r of rows) await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: r.id, mode: 'initial' }, { userId: r.userId });
+
+    // Quitar el fondo: también a las prendas que ya estaban guardadas antes de que existiera esto.
+    const toCut = await this.ctx.db
+      .select({ id: garments.id, userId: garments.userId })
+      .from(garments)
+      .where(
+        and(
+          inArray(garments.cutoutStatus, ['pending', 'processing', 'failed']),
+          sql`NOT EXISTS (SELECT 1 FROM jobs j WHERE j.name = ${CUTOUT_JOB} AND j.status IN ('pending', 'running') AND j.payload->>'garmentId' = ${garments.id}::text)`,
+        ),
+      );
+    for (const r of toCut) await this.ctx.jobs.enqueue(CUTOUT_JOB, { garmentId: r.id }, { userId: r.userId });
+    if (toCut.length) console.log(`[garments] ${toCut.length} foto(s) pendientes de quitar el fondo`);
     return rows.length;
   }
 }

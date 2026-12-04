@@ -46,7 +46,7 @@ export function FlatLay({ items, animate = false }: { items: OutfitItemDTO[]; an
     }
     return (
       <Link key={item.garment.id + n} to={`/wardrobe/${item.garment.id}`} style={style} className={cls} title={item.garment.name}>
-        <img src={mediaUrl(item.garment.thumbUrl)} alt={item.garment.name} className={cx('w-full rounded-sm object-cover', aspect)} loading="lazy" />
+        <img src={mediaUrl(item.garment.thumbUrl)} alt={item.garment.name} className={cx('w-full rounded-sm object-contain', aspect)} loading="lazy" />
       </Link>
     );
   };

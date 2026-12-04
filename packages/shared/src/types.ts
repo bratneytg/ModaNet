@@ -29,6 +29,9 @@ export interface AuthResponse {
 
 export type AiStatus = 'pending' | 'processing' | 'done' | 'failed';
 
+/** Recorte del fondo de la foto: skipped = no hizo falta o no se pudo separar la prenda. */
+export type CutoutStatus = 'pending' | 'processing' | 'done' | 'skipped' | 'failed';
+
 export interface GarmentDTO {
   id: string;
   name: string;
@@ -47,6 +50,7 @@ export interface GarmentDTO {
   description: string | null;
   favorite: boolean;
   aiStatus: AiStatus;
+  cutoutStatus: CutoutStatus;
   aiError: string | null;
   imageUrl: string;
   thumbUrl: string;

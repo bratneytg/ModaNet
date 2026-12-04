@@ -8,6 +8,7 @@ import { loadConfig } from '../src/config/env';
 import { createContext, type AppContext } from '../src/context';
 import { buildRuleOutfits, type AIProvider, type GarmentAnalysis } from '../src/services/ai';
 import { nearestColorName } from '../src/services/ai/colors';
+import { NoCutout, type CutoutProvider } from '../src/services/imaging/cutout';
 
 /** Colores de prueba → categoría que "detecta" la IA falsa. */
 export const TEST_GARMENTS: { color: { r: number; g: number; b: number }; category: GarmentCategory; name: string }[] = [
@@ -72,7 +73,11 @@ export function multipart(files: { field?: string; filename: string; type: strin
   return { payload: Buffer.concat(chunks), headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } };
 }
 
-export async function createTestApp(ai: AIProvider = new FakeAI(), extraEnv: Record<string, string> = {}) {
+export async function createTestApp(
+  ai: AIProvider = new FakeAI(),
+  extraEnv: Record<string, string> = {},
+  cutout: CutoutProvider = new NoCutout(),
+) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'modanet-test-'));
   const config = loadConfig({
     __skipDotEnv: '1',
@@ -86,7 +91,7 @@ export async function createTestApp(ai: AIProvider = new FakeAI(), extraEnv: Rec
     WEB_DIST_DIR: path.join(dir, 'no-web'),
     ...extraEnv,
   });
-  const ctx: AppContext = await createContext(config, { inMemoryDb: !config.DATABASE_URL, ai });
+  const ctx: AppContext = await createContext(config, { inMemoryDb: !config.DATABASE_URL, ai, cutout });
   const app = await buildApp(ctx);
   return {
     app,

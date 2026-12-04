@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { parse } from '../../lib/errors';
 import { readImageUploads } from '../../lib/uploads';
 import type { AppModule } from '../types';
-import { ANALYZE_JOB, GarmentService } from './service';
+import { ANALYZE_JOB, CUTOUT_JOB, GarmentService } from './service';
 
 const idParams = z.object({ id: z.uuid() });
 
@@ -60,6 +60,7 @@ export const garmentsModule: AppModule = {
     ctx.jobs.register<{ garmentId: string; mode: 'initial' | 'reanalyze'; lang?: Lang }>(ANALYZE_JOB, (p, job) =>
       service.analyze(p.garmentId, p.mode, job.lastAttempt, p.lang),
     );
+    ctx.jobs.register<{ garmentId: string }>(CUTOUT_JOB, (p, job) => service.cutout(p.garmentId, job.lastAttempt));
     await service.resumePending();
   },
 };
