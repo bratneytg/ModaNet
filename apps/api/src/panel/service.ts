@@ -1,7 +1,7 @@
 import { count, desc, eq, inArray } from 'drizzle-orm';
 import sharp from 'sharp';
 import type { AppContext } from '../context';
-import { garments, outfits, personalPhotos, sessions, users } from '../db/schema';
+import { garments, jobs, outfits, personalPhotos, sessions, users } from '../db/schema';
 import { notFound } from '../lib/errors';
 import { ANALYZE_JOB } from '../modules/garments/service';
 import { createAI } from '../services/ai';
@@ -25,6 +25,12 @@ export class PanelService {
     ]);
     const byStatus = await db.select({ status: garments.aiStatus, n: count() }).from(garments).groupBy(garments.aiStatus);
     const status = Object.fromEntries(byStatus.map((r) => [r.status, Number(r.n)]));
+    const [lastTryOn] = await db
+      .select({ error: jobs.error, at: jobs.updatedAt })
+      .from(jobs)
+      .where(eq(jobs.name, 'outfit.tryon'))
+      .orderBy(desc(jobs.updatedAt))
+      .limit(1);
     const mem = process.memoryUsage();
     return {
       version: config.version,
@@ -43,6 +49,7 @@ export class PanelService {
         models: { vision: this.ctx.settings.ai.visionModel, stylist: this.ctx.settings.ai.stylistModel },
       },
       registrationOpen: this.ctx.settings.registrationOpen,
+      tryOnLastError: lastTryOn?.error ? { message: lastTryOn.error, at: lastTryOn.at.toISOString() } : null,
       counts: {
         users: usersN,
         garments: garmentsN,

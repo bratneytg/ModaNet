@@ -138,6 +138,7 @@ th{color:var(--stone);font-weight:600;background:#fafbfd}
         </div>
         <div class="row" style="margin-top:16px"><button type="submit" class="primary">Guardar y aplicar</button></div>
         <div id="tryMsg"></div>
+        <div id="tryErr" class="muted" style="font-size:13px;margin-top:10px"></div>
       </form>
     </div>
 
@@ -199,6 +200,11 @@ th{color:var(--stone);font-weight:600;background:#fafbfd}
       if (o.ai.warning) msg(b, o.ai.warning, 'err');
       else msg(b, o.ai.usesRealAi ? 'IA activa: ' + o.ai.provider + ' (' + o.ai.models.stylist + ')' : 'La app funciona sin IA: las prendas y los outfits usan reglas básicas.', o.ai.usesRealAi ? 'ok' : '');
       $('retry').disabled = !c.garmentsFailed;
+      var te = o.tryOnLastError, tryErr = $('tryErr');
+      if (te) {
+        var hint = /limit: 0|RESOURCE_EXHAUSTED|\(429\)/.test(te.message) ? ' Pista: Google no permite generar imágenes en la capa gratuita; hay que activar la facturación de la clave en AI Studio.' : '';
+        tryErr.textContent = 'Último error del probador (' + date(te.at) + '): ' + te.message + hint;
+      } else tryErr.textContent = '';
     }).catch(function () {});
   }
 
