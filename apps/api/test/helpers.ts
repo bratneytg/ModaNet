@@ -9,6 +9,7 @@ import { createContext, type AppContext } from '../src/context';
 import { buildRuleOutfits, type AIProvider, type GarmentAnalysis } from '../src/services/ai';
 import { nearestColorName } from '../src/services/ai/colors';
 import { NoCutout, type CutoutProvider } from '../src/services/imaging/cutout';
+import type { TryOnProvider } from '../src/services/imaging/tryon';
 
 /** Colores de prueba → categoría que "detecta" la IA falsa. */
 export const TEST_GARMENTS: { color: { r: number; g: number; b: number }; category: GarmentCategory; name: string }[] = [
@@ -77,6 +78,7 @@ export async function createTestApp(
   ai: AIProvider = new FakeAI(),
   extraEnv: Record<string, string> = {},
   cutout: CutoutProvider = new NoCutout(),
+  tryOn?: TryOnProvider,
 ) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'modanet-test-'));
   const config = loadConfig({
@@ -91,7 +93,7 @@ export async function createTestApp(
     WEB_DIST_DIR: path.join(dir, 'no-web'),
     ...extraEnv,
   });
-  const ctx: AppContext = await createContext(config, { inMemoryDb: !config.DATABASE_URL, ai, cutout });
+  const ctx: AppContext = await createContext(config, { inMemoryDb: !config.DATABASE_URL, ai, cutout, tryOn });
   const app = await buildApp(ctx);
   return {
     app,

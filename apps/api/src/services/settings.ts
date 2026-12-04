@@ -3,6 +3,7 @@ import type { AppConfig } from '../config/env';
 import type { Database } from '../db/client';
 import { settings } from '../db/schema';
 import { decryptSecret, encryptSecret } from '../lib/crypto';
+import { DEFAULT_TRYON_MODEL, type TryOnConfig, type TryOnProviderName } from './imaging/tryon';
 
 export const AI_PROVIDERS = ['anthropic', 'openai', 'rules'] as const;
 export type AiProviderName = (typeof AI_PROVIDERS)[number];
@@ -36,6 +37,7 @@ const mask = (key: string | null) => (key ? `••••${key.slice(-4)}` : nul
 export class SettingsService {
   private storedAi: StoredAi = {};
   private storedRegistration: boolean | undefined;
+  private storedTryOn: { provider?: TryOnProviderName; apiKey?: string | null; model?: string } = {};
 
   constructor(
     private readonly db: Database,
@@ -46,6 +48,7 @@ export class SettingsService {
     const rows = await this.db.select().from(settings);
     for (const row of rows) {
       if (row.key === 'ai') this.storedAi = row.value as StoredAi;
+      if (row.key === 'tryon') this.storedTryOn = row.value as typeof this.storedTryOn;
       if (row.key === 'registration') this.storedRegistration = (row.value as { open?: boolean }).open;
     }
   }
@@ -119,6 +122,37 @@ export class SettingsService {
     }
     await this.upsert('ai', next);
     this.storedAi = next;
+  }
+
+  /** Probador virtual: .env + panel. */
+  get tryOn(): TryOnConfig {
+    const c = this.config;
+    const s = this.storedTryOn;
+    const provider = s.provider ?? c.TRYON_PROVIDER;
+    return {
+      provider,
+      apiKey: this.decryptKey(s.apiKey, c.TRYON_API_KEY || null),
+      model: s.model ?? c.TRYON_MODEL ?? (provider === 'none' ? '' : DEFAULT_TRYON_MODEL[provider]),
+    };
+  }
+
+  get publicTryOn() {
+    const t = this.tryOn;
+    return { ...t, apiKey: mask(t.apiKey) };
+  }
+
+  /** apiKey: undefined = no tocar, '' = borrar. */
+  async saveTryOn(patch: { provider?: TryOnProviderName; apiKey?: string | null; model?: string }) {
+    const next = { ...this.storedTryOn };
+    if (patch.provider !== undefined) {
+      next.provider = patch.provider;
+      // Al cambiar de servicio el modelo anterior ya no vale.
+      if (patch.model === undefined && patch.provider !== this.tryOn.provider) next.model = undefined;
+    }
+    if (patch.model !== undefined) next.model = patch.model || undefined;
+    if (patch.apiKey !== undefined) next.apiKey = patch.apiKey ? encryptSecret(this.config.JWT_SECRET, patch.apiKey) : null;
+    await this.upsert('tryon', next);
+    this.storedTryOn = next;
   }
 
   get registrationOpen(): boolean {

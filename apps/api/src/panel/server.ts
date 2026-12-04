@@ -9,6 +9,12 @@ import { panelPage } from './page';
 import { PanelService } from './service';
 
 const model = z.string().trim().min(1).max(120);
+const tryOnPatchSchema = z.object({
+  provider: z.enum(['none', 'gemini', 'openai']).optional(),
+  apiKey: z.string().trim().max(300).nullable().optional(),
+  model: model.or(z.literal('')).optional(),
+});
+
 const aiPatchSchema = z.object({
   provider: z.enum(AI_PROVIDERS).optional(),
   anthropicApiKey: z.string().trim().max(300).nullable().optional(),
@@ -61,7 +67,13 @@ export async function buildPanel(ctx: AppContext, opts: { logger?: FastifyServer
         active: ctx.ai.name,
         warning: ctx.aiWarning,
         registrationOpen: ctx.settings.registrationOpen,
+        tryOn: { ...ctx.settings.publicTryOn, active: ctx.tryOn.available },
       }));
+      api.put('/settings/tryon', async (req) => {
+        await ctx.settings.saveTryOn(parse(tryOnPatchSchema, req.body ?? {}));
+        ctx.reloadTryOn();
+        return { tryOn: { ...ctx.settings.publicTryOn, active: ctx.tryOn.available } };
+      });
       api.put('/settings/ai', async (req) => service.saveAi(parse(aiPatchSchema, req.body)));
       api.post('/settings/ai/test', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) =>
         service.testAi(parse(aiPatchSchema, req.body ?? {})),

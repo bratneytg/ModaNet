@@ -30,6 +30,9 @@ export interface AuthResponse {
 export type AiStatus = 'pending' | 'processing' | 'done' | 'failed';
 
 /** Recorte del fondo de la foto: skipped = no hizo falta o no se pudo separar la prenda. */
+/** none = sin probador; skipped = no hay foto de la persona. */
+export type TryOnStatus = 'none' | 'pending' | 'processing' | 'done' | 'failed';
+
 export type CutoutStatus = 'pending' | 'processing' | 'done' | 'skipped' | 'failed';
 
 export interface GarmentDTO {
@@ -85,6 +88,9 @@ export interface OutfitDTO {
   rating: number | null;
   createdAt: string;
   items: OutfitItemDTO[];
+  /** La persona vistiendo el outfit, si se pudo generar. */
+  tryOnStatus: TryOnStatus;
+  tryOnUrl: string | null;
 }
 
 export interface GenerateOutfitsResponse {
@@ -110,6 +116,8 @@ export interface MetaDTO {
   name: 'ModaNet';
   version: string;
   ai: { provider: string; usesRealAi: boolean };
+  /** true si el probador virtual está configurado. */
+  tryOn: boolean;
   registrationOpen: boolean;
   limits: { maxUploadMb: number; maxFilesPerUpload: number };
 }

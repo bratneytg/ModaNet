@@ -1,6 +1,7 @@
 import type {
   AiStatus,
   CutoutStatus,
+  TryOnStatus,
   ColorName,
   GarmentCategory,
   Occasion,
@@ -119,6 +120,9 @@ export const outfits = pgTable(
     generator: text('generator'),
     saved: boolean('saved').notNull().default(false),
     rating: integer('rating'),
+    /** Imagen de la persona vistiendo el outfit (probador virtual). */
+    tryOnKey: text('try_on_key'),
+    tryOnStatus: text('try_on_status').$type<TryOnStatus>().notNull().default('none'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('outfits_user_idx').on(t.userId, t.createdAt)],

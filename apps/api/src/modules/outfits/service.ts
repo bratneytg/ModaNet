@@ -7,6 +7,7 @@ import {
   type OutfitUpdateInput,
 } from '@modanet/shared';
 import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm';
+import sharp from 'sharp';
 import type { z } from 'zod';
 import type { AppContext } from '../../context';
 import { garments, outfitItems, outfits, personalPhotos, users, type GarmentRow, type OutfitRow } from '../../db/schema';
@@ -14,9 +15,15 @@ import { AppError, notFound } from '../../lib/errors';
 import { toAiImage } from '../../lib/images';
 import { buildRuleOutfits, type OutfitGenerationResult, type WardrobeItem } from '../../services/ai';
 import { RULE_TEXT } from '../../services/ai/rules-text';
+import { TryOnError } from '../../services/imaging/tryon';
+import { PermanentJobError } from '../../services/jobs/queue';
+import { storageKeys } from '../../services/storage';
 import { toGarmentDTO } from '../mappers';
 
 type GenerateInput = z.output<typeof outfitGenerateSchema>;
+
+export const TRYON_JOB = 'outfit.tryon';
+export type TryOnPayload = { outfitId: string; photoId: string };
 
 /** Máximo de prendas que se envían al estilista en una petición (armarios muy grandes se prefiltran). */
 export const MAX_WARDROBE_FOR_AI = 150;
@@ -144,7 +151,93 @@ export class OutfitService {
       return ids;
     });
 
+    if (input.usePhoto) await this.queueTryOn(userId, created, input.photoId);
     return { outfitIds: created, warnings: result.warnings };
+  }
+
+  /** Foto con la que vestir a la persona: la pedida, o la principal, o la más reciente. */
+  private async pickPhoto(userId: string, photoId?: string) {
+    const rows = await this.ctx.db
+      .select()
+      .from(personalPhotos)
+      .where(photoId ? and(eq(personalPhotos.id, photoId), eq(personalPhotos.userId, userId)) : eq(personalPhotos.userId, userId))
+      .orderBy(desc(personalPhotos.isPrimary), desc(personalPhotos.createdAt))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  /**
+   * Prepara el probador virtual de estos outfits (en segundo plano).
+   * Devuelve false si no se puede: no hay modelo de imágenes configurado o el usuario no tiene fotos.
+   */
+  async queueTryOn(userId: string, outfitIds: string[], photoId?: string): Promise<boolean> {
+    if (!this.ctx.tryOn.available || !outfitIds.length) return false;
+    const photo = await this.pickPhoto(userId, photoId);
+    if (!photo) return false;
+    const owned = await this.ctx.db
+      .update(outfits)
+      .set({ tryOnStatus: 'pending' })
+      .where(and(eq(outfits.userId, userId), inArray(outfits.id, outfitIds)))
+      .returning({ id: outfits.id });
+    for (const o of owned) {
+      await this.ctx.jobs.enqueue<TryOnPayload>(TRYON_JOB, { outfitId: o.id, photoId: photo.id }, { userId, maxAttempts: 2 });
+    }
+    return owned.length > 0;
+  }
+
+  /** Trabajo en segundo plano: genera la imagen de la persona vistiendo el outfit. */
+  async renderTryOn(outfitId: string, photoId: string, lastAttempt: boolean) {
+    const { db, storage } = this.ctx;
+    const [outfit] = await db.select().from(outfits).where(eq(outfits.id, outfitId));
+    if (!outfit || outfit.tryOnStatus === 'done') return;
+    const setStatus = (tryOnStatus: OutfitRow['tryOnStatus']) =>
+      db.update(outfits).set({ tryOnStatus }).where(eq(outfits.id, outfitId));
+    const provider = this.ctx.tryOn;
+    if (!provider.available) {
+      await setStatus('none');
+      return;
+    }
+    await setStatus('processing');
+    try {
+      const [photo] = await db
+        .select()
+        .from(personalPhotos)
+        .where(and(eq(personalPhotos.id, photoId), eq(personalPhotos.userId, outfit.userId)));
+      const photoObj = photo ? await storage.get(photo.imageKey) : null;
+      if (!photoObj) throw new TryOnError('La foto ya no existe', true);
+
+      const rows = await db
+        .select({ garment: garments })
+        .from(outfitItems)
+        .innerJoin(garments, eq(garments.id, outfitItems.garmentId))
+        .where(eq(outfitItems.outfitId, outfitId))
+        .orderBy(asc(outfitItems.position));
+      const pieces = (
+        await Promise.all(
+          rows.map(async ({ garment }) => {
+            const obj = await storage.get(garment.imageKey);
+            return obj ? { name: garment.name, image: await toAiImage(obj.body, 768) } : null;
+          }),
+        )
+      ).filter((p): p is { name: string; image: Buffer } => !!p);
+      if (!pieces.length) throw new TryOnError('El outfit no tiene prendas con foto', true);
+
+      const rendered = await provider.render({ person: await toAiImage(photoObj.body, 1024), garments: pieces });
+      const webp = await sharp(rendered, { failOn: 'none' })
+        .rotate()
+        .resize({ width: 1280, height: 1600, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 84 })
+        .toBuffer();
+      const key = storageKeys.outfit(outfit.userId, outfitId).tryOn;
+      await storage.put(key, webp, 'image/webp');
+      await db.update(outfits).set({ tryOnKey: key, tryOnStatus: 'done' }).where(eq(outfits.id, outfitId));
+    } catch (err) {
+      const permanent = err instanceof TryOnError && err.permanent;
+      await setStatus(lastAttempt || permanent ? 'failed' : 'pending');
+      console.error('[outfits] Probador virtual:', err instanceof Error ? err.message : err);
+      if (permanent) throw new PermanentJobError(err instanceof Error ? err.message : 'Error');
+      throw err;
+    }
   }
 
   async list(userId: string, opts: { ids?: string[]; saved?: boolean; limit?: number } = {}): Promise<OutfitDTO[]> {
@@ -194,7 +287,7 @@ export class OutfitService {
     // Mantener el orden que pidieron (generación) o el cronológico.
     const order = opts.ids ? new Map(opts.ids.map((id, i) => [id, i])) : null;
     const sorted = order ? [...rows].sort((a, b) => order.get(a.id)! - order.get(b.id)!) : rows;
-    return sorted.map((r) => this.toDTO(r, (byOutfit.get(r.id) ?? []).sort((a, b) => a.position - b.position)));
+    return Promise.all(sorted.map((r) => this.toDTO(r, (byOutfit.get(r.id) ?? []).sort((a, b) => a.position - b.position))));
   }
 
   async get(userId: string, id: string) {
@@ -217,11 +310,12 @@ export class OutfitService {
     const [row] = await this.ctx.db
       .delete(outfits)
       .where(and(eq(outfits.id, id), eq(outfits.userId, userId)))
-      .returning({ id: outfits.id });
+      .returning({ id: outfits.id, tryOnKey: outfits.tryOnKey });
     if (!row) throw notFound('Outfit');
+    if (row.tryOnKey) await this.ctx.storage.delete(row.tryOnKey).catch(() => undefined);
   }
 
-  private toDTO(r: OutfitRow, items: OutfitDTO['items']): OutfitDTO {
+  private async toDTO(r: OutfitRow, items: OutfitDTO['items']): Promise<OutfitDTO> {
     return {
       id: r.id,
       title: r.title,
@@ -233,6 +327,8 @@ export class OutfitService {
       rating: r.rating,
       createdAt: r.createdAt.toISOString(),
       items,
+      tryOnStatus: r.tryOnStatus,
+      tryOnUrl: r.tryOnKey && r.tryOnStatus === 'done' ? await this.ctx.storage.signedUrl(r.tryOnKey) : null,
     };
   }
 }

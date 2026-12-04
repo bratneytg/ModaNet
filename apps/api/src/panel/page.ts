@@ -121,6 +121,26 @@ th{color:var(--stone);font-weight:600;background:#fafbfd}
       </form>
     </div>
 
+    <h2>Probador virtual</h2>
+    <div class="card">
+      <p class="muted" style="margin-top:0;font-size:13px">Viste a la persona con el outfit usando su foto. Necesita un modelo de imágenes de pago por uso (Gemini u OpenAI) y la foto se envía a ese servicio. Sin esto, la app funciona igual pero sin esa vista.</p>
+      <form id="tryForm">
+        <div class="providers">
+          <label><input type="radio" name="tryProvider" value="none">Desactivado</label>
+          <label><input type="radio" name="tryProvider" value="gemini">Gemini</label>
+          <label><input type="radio" name="tryProvider" value="openai">OpenAI</label>
+        </div>
+        <div id="tryFields" class="row">
+          <label>Clave de la API<span id="tryKeyHint">Vacío = dejar la actual</span>
+            <input id="tryKey" type="password" autocomplete="off"></label>
+          <label>Modelo de imágenes<span>Vacío = el recomendado</span><input id="tryModel" list="tryModels"></label>
+          <datalist id="tryModels"><option value="gemini-2.5-flash-image"><option value="gpt-image-1"></datalist>
+        </div>
+        <div class="row" style="margin-top:16px"><button type="submit" class="primary">Guardar y aplicar</button></div>
+        <div id="tryMsg"></div>
+      </form>
+    </div>
+
     <h2>Mantenimiento</h2>
     <div class="card row">
       <div class="toggle" style="flex:1 1 260px">
@@ -201,11 +221,21 @@ th{color:var(--stone);font-weight:600;background:#fafbfd}
       $('anthropicApiKey').value = ''; $('openaiApiKey').value = '';
       $('anthropicKeyHint').textContent = ai.anthropicApiKey ? 'Guardada: ' + ai.anthropicApiKey + '. Vacío = dejarla' : 'No hay ninguna guardada';
       $('openaiKeyHint').textContent = ai.openaiApiKey ? 'Guardada: ' + ai.openaiApiKey + '. Vacío = dejarla' : 'No hay ninguna guardada (Ollama no la necesita)';
+      var t = s.tryOn;
+      setTry(t.provider);
+      $('tryModel').value = t.provider === 'none' ? '' : t.model;
+      $('tryKey').value = '';
+      $('tryKeyHint').textContent = t.apiKey ? 'Guardada: ' + t.apiKey + '. Vacío = dejarla' : 'No hay ninguna guardada';
       var open = s.registrationOpen;
       $('regPill').textContent = open ? 'Abierto' : 'Cerrado'; $('regPill').className = 'pill ' + (open ? 'on' : 'off');
       $('regToggle').textContent = open ? 'Cerrar registro' : 'Abrir registro';
       state.regOpen = open;
     }).catch(function () {});
+  }
+
+  function setTry(p) {
+    var r = document.querySelector('input[name=tryProvider][value=' + p + ']'); if (r) r.checked = true;
+    $('tryFields').classList.toggle('hidden', p === 'none');
   }
 
   function loadUsers() {
@@ -257,6 +287,19 @@ th{color:var(--stone);font-weight:600;background:#fafbfd}
     if (!confirm('¿Borrar la clave guardada en el panel? Se volverá a usar la del archivo .env, si la hay.')) return;
     var body = {}; body[field] = null;
     api('/api/settings/ai', { method: 'PUT', body: body }).then(function () { msg($('aiMsg'), 'Clave borrada.', 'ok'); loadSettings(); loadOverview(); });
+  });
+  document.querySelectorAll('input[name=tryProvider]').forEach(function (r) { r.addEventListener('change', function () { setTry(r.value); $('tryModel').value = ''; }); });
+  $('tryForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var p = (document.querySelector('input[name=tryProvider]:checked') || {}).value;
+    var body = { provider: p, model: $('tryModel').value.trim() };
+    var k = $('tryKey').value.trim(); if (k) body.apiKey = k;
+    api('/api/settings/tryon', { method: 'PUT', body: body })
+      .then(function (r) {
+        msg($('tryMsg'), r.tryOn.active ? 'Guardado. El probador virtual está activo.' : (p === 'none' ? 'Probador desactivado.' : 'Guardado, pero falta la clave: sigue desactivado.'), r.tryOn.active || p === 'none' ? 'ok' : 'err');
+        loadSettings();
+      })
+      .catch(function (err) { msg($('tryMsg'), err.message, 'err'); });
   });
   $('regToggle').addEventListener('click', function () {
     api('/api/settings/registration', { method: 'PUT', body: { open: !state.regOpen } }).then(loadSettings);

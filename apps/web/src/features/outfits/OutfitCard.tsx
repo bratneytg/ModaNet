@@ -4,7 +4,7 @@ import { useToast } from '../../components/Toast';
 import { Button, cx } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { useDeleteOutfit, useUpdateOutfit } from './api';
-import { FlatLay } from './FlatLay';
+import { TryOnView } from './TryOnView';
 
 function contextLine(o: OutfitDTO, labels: Labels, and: string) {
   const c = o.context;
@@ -49,7 +49,7 @@ export function OutfitCard({
   return (
     <article className="overflow-hidden rounded-2xl border border-line bg-paper">
       <div className="selvedge" aria-hidden />
-      <FlatLay items={outfit.items} animate={animate} />
+      <TryOnView outfit={outfit} animate={animate} onChange={onChange} />
       <div className="p-5">
         <h3 className="text-2xl font-bold tracking-tight">{outfit.title}</h3>
         {(ctx || outfit.context.prompt) && (

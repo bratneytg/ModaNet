@@ -54,6 +54,14 @@ const envSchema = z.object({
   AI_MODEL_VISION: z.string().default('claude-haiku-5-5'),
   AI_MODEL_STYLIST: z.string().default('claude-haiku-5-5'),
 
+  /**
+   * Probador virtual (vestir a la persona con el outfit): necesita un modelo de imágenes externo.
+   * none = desactivado. También se configura desde el panel de control.
+   */
+  TRYON_PROVIDER: z.enum(['none', 'gemini', 'openai']).default('none'),
+  TRYON_API_KEY: z.string().optional(),
+  TRYON_MODEL: z.string().optional(),
+
   /** Panel de control: puerto propio y contraseña. Sin contraseña el panel no arranca. */
   PANEL_PORT: z.coerce.number().int().positive().default(3001),
   PANEL_PASSWORD: z.string().optional(),

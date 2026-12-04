@@ -72,6 +72,7 @@ Los análisis de prendas y la creación de outfits se hacen en el servidor, en u
 - Puedes cerrar la app nada más subir fotos o pedir outfits: el servidor sigue trabajando. Al volver, los resultados están ahí (la app avisa si terminan mientras estás en otra pantalla).
 - Si el servidor se reinicia (por ejemplo al actualizarse), lo pendiente se retoma solo.
 - Al subir una prenda, otro trabajo le quita el fondo y deja solo la prenda (la primera vez descarga un modelo pequeño, ~4 MB, y las prendas que ya había se procesan solas al arrancar). Se puede apagar con `CUTOUT_ENABLED=false`.
+- Probador virtual (opcional): si configuras un modelo de imágenes (Gemini u OpenAI, en el panel o con `TRYON_*` en `.env`) y el usuario tiene una foto suya, cada outfit nuevo se genera también con esa persona vestida con él. Cuesta unos céntimos por imagen y la foto se envía a ese servicio; sin configurar, no se usa.
 - Los fallos temporales (la IA no responde) se reintentan con espera creciente; los definitivos se muestran al usuario.
 
 ### Panel de control

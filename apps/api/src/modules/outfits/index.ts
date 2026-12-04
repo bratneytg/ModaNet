@@ -6,7 +6,7 @@ import { jobs } from '../../db/schema';
 import { AppError, notFound, parse } from '../../lib/errors';
 import { PermanentJobError } from '../../services/jobs/queue';
 import type { AppModule } from '../types';
-import { OutfitService } from './service';
+import { OutfitService, TRYON_JOB, type TryOnPayload } from './service';
 
 export const GENERATE_JOB = 'outfits.generate';
 type GeneratePayload = { userId: string; input: z.output<typeof outfitGenerateSchema> };
@@ -105,6 +105,20 @@ export const outfitsModule: AppModule = {
       };
     });
 
+    // Vestirte con el outfit (de nuevo): responde al momento y la imagen llega en segundo plano.
+    app.post('/:id/try-on', async (req, reply) => {
+      const { id } = parse(idParams, req.params);
+      const { photoId } = parse(z.object({ photoId: z.uuid().optional() }), req.body ?? {});
+      await service.get(req.userId, id);
+      if (!app.ctx.tryOn.available) {
+        throw new AppError(409, 'tryon_unavailable', 'El probador virtual no está activado en este servidor.');
+      }
+      if (!(await service.queueTryOn(req.userId, [id], photoId))) {
+        throw new AppError(422, 'no_photo', 'Añade una foto tuya en tu perfil para poder probarte los outfits.');
+      }
+      return reply.status(202).send(await service.get(req.userId, id));
+    });
+
     app.get('/:id', async (req) => service.get(req.userId, parse(idParams, req.params).id));
 
     app.patch('/:id', async (req) =>
@@ -119,6 +133,7 @@ export const outfitsModule: AppModule = {
 
   async setup(ctx) {
     const service = new OutfitService(ctx);
+    ctx.jobs.register<TryOnPayload>(TRYON_JOB, (p, job) => service.renderTryOn(p.outfitId, p.photoId, job.lastAttempt));
     ctx.jobs.register<GeneratePayload, GenerateResult>(GENERATE_JOB, async ({ userId, input }) => {
       try {
         return await service.generateIds(userId, input);

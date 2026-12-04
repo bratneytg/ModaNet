@@ -62,3 +62,34 @@ export function useDeleteOutfit() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['outfits'] }),
   });
 }
+
+const isTryOnBusy = (o?: OutfitDTO) => o?.tryOnStatus === 'pending' || o?.tryOnStatus === 'processing';
+
+/** Pide vestir a la persona con el outfit (se prepara en el servidor). */
+export function useStartTryOn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<OutfitDTO>(`/api/outfits/${id}/try-on`, { method: 'POST', body: {} }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['outfits'] }),
+  });
+}
+
+/** Sigue el estado del probador de un outfit mientras se prepara la imagen. */
+export function useTryOnProgress(outfit: OutfitDTO, onChange?: (o: OutfitDTO) => void) {
+  const qc = useQueryClient();
+  const busy = isTryOnBusy(outfit);
+  return useQuery({
+    queryKey: ['outfit', outfit.id, 'try-on'],
+    queryFn: async () => {
+      const o = await request<OutfitDTO>(`/api/outfits/${outfit.id}`);
+      if (!isTryOnBusy(o)) {
+        onChange?.(o);
+        qc.invalidateQueries({ queryKey: ['outfits'] });
+      }
+      return o;
+    },
+    enabled: busy,
+    refetchInterval: 3000,
+    refetchIntervalInBackground: false,
+  });
+}

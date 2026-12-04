@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { AppConfig } from './config/env';
 import { createDatabase, type Database } from './db/client';
 import { createAI, type AIProvider } from './services/ai';
+import { createTryOn, type TryOnProvider } from './services/imaging/tryon';
 import { NoCutout, SilhouetteCutout, type CutoutProvider } from './services/imaging/cutout';
 import { JobQueue } from './services/jobs/queue';
 import { SettingsService } from './services/settings';
@@ -20,6 +21,8 @@ export interface AppContext {
   ai: AIProvider;
   /** Quita el fondo de las fotos de las prendas. */
   cutout: CutoutProvider;
+  /** Probador virtual (modelo de imágenes externo; puede no estar configurado). */
+  tryOn: TryOnProvider;
   /** Aviso si la IA configurada no se pudo usar (p. ej. falta la clave). */
   aiWarning: string | null;
   settings: SettingsService;
@@ -27,12 +30,14 @@ export interface AppContext {
   startedAt: Date;
   /** Vuelve a crear el proveedor de IA tras cambiar los ajustes. */
   reloadAi(): void;
+  /** Vuelve a crear el probador virtual tras cambiar los ajustes. */
+  reloadTryOn(): void;
   close(): Promise<void>;
 }
 
 export async function createContext(
   config: AppConfig,
-  overrides: Partial<Pick<AppContext, 'ai' | 'storage' | 'cutout'>> & { inMemoryDb?: boolean } = {},
+  overrides: Partial<Pick<AppContext, 'ai' | 'storage' | 'cutout' | 'tryOn'>> & { inMemoryDb?: boolean } = {},
 ): Promise<AppContext> {
   const handle = await createDatabase({
     url: config.DATABASE_URL,
@@ -54,6 +59,7 @@ export async function createContext(
       (config.CUTOUT_ENABLED
         ? new SilhouetteCutout(path.join(config.dataDir, 'models'), config.CUTOUT_MODEL_URL)
         : new NoCutout()),
+    tryOn: overrides.tryOn ?? createTryOn(settingsService.tryOn),
     aiWarning: initial.warning,
     settings: settingsService,
     jobs,
@@ -62,6 +68,9 @@ export async function createContext(
       const next = createAI(settingsService.ai);
       ctx.ai = next.provider;
       ctx.aiWarning = next.warning;
+    },
+    reloadTryOn() {
+      ctx.tryOn = createTryOn(settingsService.tryOn);
     },
     async close() {
       await jobs.stop();
