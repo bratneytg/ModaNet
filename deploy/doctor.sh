@@ -104,6 +104,7 @@ pick_port() {
 }
 APP_PORT="$(getenv MODANET_PORT)"
 APP_PORT="${APP_PORT:-3000}"
+OLD_APP_PORT="$APP_PORT"
 if port_busy "$APP_PORT"; then
   NEW="$(pick_port 3100)"
   warn "El puerto $APP_PORT lo usa otro programa ($(ss -ltnpH "sport = :$APP_PORT" 2>/dev/null | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | head -1)); ModaNet usará el $NEW"
@@ -175,22 +176,28 @@ else
   else
     STATUS="$($SUDO tailscale funnel status 2>&1)"
     TARGET="http://127.0.0.1:$APP_PORT"
-    if grep -q "$HOST:$FUNNEL_PORT" <<<"$STATUS" && grep -A3 "$HOST:$FUNNEL_PORT" <<<"$STATUS" | grep -q "127.0.0.1:$APP_PORT"; then
-      ok "Funnel ya publicado"
+    # Qué hay ahora publicado en ese puerto (puede ser otra app tuya, p. ej. Chivo).
+    CURRENT="$(grep -A3 "$HOST:$FUNNEL_PORT" <<<"$STATUS" | grep -oE 'http://[^ ]+' | head -1)"
+    if [ "$CURRENT" = "$TARGET" ]; then
+      ok "Funnel ya publicado: https://$HOST:$FUNNEL_PORT → $TARGET"
+      PUBLIC_URL="https://$HOST:$FUNNEL_PORT"
+    elif [ -n "$CURRENT" ] && [ "$CURRENT" != "http://127.0.0.1:$OLD_APP_PORT" ] && [ "${FORCE_FUNNEL:-0}" != 1 ]; then
+      warn "El puerto $FUNNEL_PORT de Funnel lo usa otra app ($CURRENT). No lo toco para no dejarla sin acceso."
+      warn "Funnel sólo admite los puertos 443, 8443 y 10000. Mueve esa app a otro de ellos o, para dárselo a ModaNet:"
+      warn "  FORCE_FUNNEL=1 bash deploy/doctor.sh"
     else
       $SUDO tailscale funnel --https="$FUNNEL_PORT" off >/dev/null 2>&1 || true
-      OUT="$($SUDO tailscale funnel --bg --https="$FUNNEL_PORT" "$TARGET" 2>&1)"
-      if [ $? -eq 0 ]; then
+      if OUT="$($SUDO tailscale funnel --bg --https="$FUNNEL_PORT" "$TARGET" 2>&1)"; then
         ok "Funnel publicado: https://$HOST:$FUNNEL_PORT → $TARGET"
+        PUBLIC_URL="https://$HOST:$FUNNEL_PORT"
       else
         printf '%s\n' "$OUT"
         warn "No pude activar Funnel. Si arriba sale un enlace, ábrelo para permitir Funnel en tu tailnet y vuelve a ejecutar este script."
       fi
     fi
-    PUBLIC_URL="https://$HOST:$FUNNEL_PORT"
-    if curl -fsS -m 15 "$PUBLIC_URL/api/health" >/dev/null 2>&1; then
+    if [ -n "$PUBLIC_URL" ] && curl -fsS -m 15 "$PUBLIC_URL/api/health" >/dev/null 2>&1; then
       ok "Accesible desde internet: $PUBLIC_URL"
-    else
+    elif [ -n "$PUBLIC_URL" ]; then
       warn "Desde el propio servidor no puedo comprobar $PUBLIC_URL (es normal a veces). Ábrelo en el móvil con datos móviles."
     fi
   fi
