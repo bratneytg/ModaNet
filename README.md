@@ -57,6 +57,22 @@ sudo ./deploy/install-autoupdate.sh   # actualización automática cada 10 minut
 - **App:** `http://IP-DEL-SERVIDOR:3000`
 - **Panel de control:** `http://IP-DEL-SERVIDOR:3001`, con la contraseña de `PANEL_PASSWORD`.
 
+### Si algo no funciona: `deploy/doctor.sh`
+
+```bash
+cd ~/ModaNet && git pull && bash deploy/doctor.sh
+```
+
+Revisa y arregla, en orden: Docker, el código (lo deja igual que GitHub), el `.env` (genera lo que falte), los puertos (si el 3000 está ocupado por otra app usa otro), compila y arranca, corrige la contraseña de la base de datos **sin borrar datos** si no coincide, publica la app en internet con Tailscale Funnel (`https://<tu-servidor>.ts.net:10000`, la dirección que usan las apps del móvil) y activa la actualización automática. Al final te dice las direcciones. Si algo no lo puede arreglar, te enseña el error.
+
+### Trabajo en segundo plano
+
+Los análisis de prendas y la creación de outfits se hacen en el servidor, en una cola guardada en la base de datos (`apps/api/src/services/jobs/queue.ts`):
+
+- Puedes cerrar la app nada más subir fotos o pedir outfits: el servidor sigue trabajando. Al volver, los resultados están ahí (la app avisa si terminan mientras estás en otra pantalla).
+- Si el servidor se reinicia (por ejemplo al actualizarse), lo pendiente se retoma solo.
+- Los fallos temporales (la IA no responde) se reintentan con espera creciente; los definitivos se muestran al usuario.
+
 ### Panel de control
 
 Un servicio aparte, en su propio puerto, para administrar la app sin tocar archivos:
@@ -79,6 +95,15 @@ sudo systemctl disable --now modanet-update.timer   # desactivarla
 ```
 
 Para usarla fuera de casa necesitas una dirección accesible desde internet, por ejemplo con [Tailscale](https://tailscale.com). No abras el puerto del panel a internet.
+
+## App iPhone (iOS)
+
+Dos formas, según lo que prefieras:
+
+- **Sin instalar nada (recomendada):** abre `https://<tu-servidor>.ts.net:10000` en **Safari** → botón Compartir → **Añadir a pantalla de inicio**. Se abre a pantalla completa con su icono, como una app.
+- **App nativa (con Face ID):** cada cambio compila la app con GitHub Actions y publica un `.ipa` sin firmar en Releases (`ios-v…`). Apple no deja instalar apps fuera de la App Store sin firmarlas: con [Sideloadly](https://sideloadly.io) (Windows o Mac) la firmas con tu Apple ID gratuito y la instalas por cable. Con cuenta gratuita caduca a los 7 días y hay que volver a instalarla; con la cuenta de desarrollador de Apple (99 €/año) dura un año y se puede publicar en TestFlight.
+
+El proyecto está en `apps/web/ios` (Capacitor). Con un Mac: `npm run ios:sync -w @modanet/web && npm run ios:open -w @modanet/web`.
 
 ## App Android
 

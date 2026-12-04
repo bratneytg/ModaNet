@@ -89,6 +89,19 @@ export interface GenerateOutfitsResponse {
   warnings: string[];
 }
 
+export type JobStatus = 'pending' | 'running' | 'done' | 'failed';
+
+/** Una petición de outfits que se resuelve en segundo plano en el servidor. */
+export interface OutfitJobDTO {
+  id: string;
+  status: JobStatus;
+  createdAt: string;
+  /** Mensaje para el usuario si falló. */
+  error: string | null;
+  outfits: OutfitDTO[];
+  warnings: string[];
+}
+
 export interface MetaDTO {
   name: 'ModaNet';
   version: string;

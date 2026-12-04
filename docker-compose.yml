@@ -2,6 +2,7 @@
 #                             docker compose up -d --build
 # La app queda en http://IP-DEL-SERVIDOR:3000 y el panel en http://IP-DEL-SERVIDOR:3001
 # Actualización automática cada 10 min:  sudo ./deploy/install-autoupdate.sh
+# ¿Algo no va? Revisa y repara todo con:   bash deploy/doctor.sh
 
 services:
   modanet:
@@ -24,6 +25,12 @@ services:
       DATA_DIR: /data
     volumes:
       - modanet-data:/data
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
     depends_on:
       db:
         condition: service_healthy

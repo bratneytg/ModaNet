@@ -87,8 +87,8 @@ export class PanelService {
       .update(garments)
       .set({ aiStatus: 'pending', aiError: null })
       .where(inArray(garments.aiStatus, ['failed']))
-      .returning({ id: garments.id });
-    for (const r of rows) this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: r.id, mode: 'reanalyze' });
+      .returning({ id: garments.id, userId: garments.userId });
+    for (const r of rows) await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: r.id, mode: 'reanalyze' }, { userId: r.userId });
     return rows.length;
   }
 

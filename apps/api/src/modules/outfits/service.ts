@@ -54,17 +54,29 @@ export class OutfitService {
   constructor(private readonly ctx: AppContext) {}
 
   async generate(userId: string, input: GenerateInput): Promise<GenerateOutfitsResponse> {
+    const { outfitIds, warnings } = await this.generateIds(userId, input);
+    return { outfits: await this.list(userId, { ids: outfitIds }), warnings };
+  }
+
+  /** Comprobaciones rápidas antes de encolar: así el error llega al momento y no en segundo plano. */
+  async precheck(userId: string, input: GenerateInput) {
+    const rows = await this.ctx.db.select({ id: garments.id }).from(garments).where(eq(garments.userId, userId));
+    if (!rows.length) {
+      throw new AppError(422, 'empty_wardrobe', 'Tu armario está vacío: sube primero algunas prendas.');
+    }
+    const owned = new Set(rows.map((r) => r.id));
+    if ((input.anchorGarmentIds ?? []).some((id) => !owned.has(id))) throw notFound('Prenda');
+  }
+
+  /** Genera y guarda los outfits; devuelve sus ids (lo usa también el trabajo en segundo plano). */
+  async generateIds(userId: string, input: GenerateInput): Promise<{ outfitIds: string[]; warnings: string[] }> {
     const { db, storage, ai } = this.ctx;
     const [user] = await db.select().from(users).where(eq(users.id, userId));
     if (!user) throw notFound('Usuario');
 
+    await this.precheck(userId, input);
     const rows = await db.select().from(garments).where(eq(garments.userId, userId));
-    if (!rows.length) {
-      throw new AppError(422, 'empty_wardrobe', 'Tu armario está vacío: sube primero algunas prendas.');
-    }
     const anchorIds = input.anchorGarmentIds ?? [];
-    const owned = new Set(rows.map((r) => r.id));
-    if (anchorIds.some((id) => !owned.has(id))) throw notFound('Prenda');
 
     const context: OutfitContext = {
       season: input.season,
@@ -130,7 +142,7 @@ export class OutfitService {
       return ids;
     });
 
-    return { outfits: await this.list(userId, { ids: created }), warnings: result.warnings };
+    return { outfitIds: created, warnings: result.warnings };
   }
 
   async list(userId: string, opts: { ids?: string[]; saved?: boolean; limit?: number } = {}): Promise<OutfitDTO[]> {

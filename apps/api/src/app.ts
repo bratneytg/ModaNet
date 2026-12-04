@@ -65,6 +65,8 @@ export async function buildApp(ctx: AppContext, opts: { logger?: FastifyServerOp
   for (const mod of modules) {
     await mod.setup?.(ctx);
   }
+  // Con todos los trabajos registrados, arranca la cola (retoma lo pendiente de antes de un reinicio).
+  await ctx.jobs.start();
 
   return app;
 }

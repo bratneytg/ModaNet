@@ -5,9 +5,7 @@ import {
   SEASONS,
   WEATHER_LABELS,
   WEATHERS,
-  type GenerateOutfitsResponse,
   type Occasion,
-  type OutfitDTO,
   type Season,
   type Weather,
 } from '@modanet/shared';
@@ -18,7 +16,7 @@ import { Button, ChipGroup, ErrorNote, Notice, PageHeader, Section, Segmented, c
 import { errorMessage, mediaUrl } from '../../lib/api';
 import { usePhotos } from '../profile/api';
 import { useGarments, useMeta } from '../wardrobe/api';
-import { useGenerateOutfits } from './api';
+import { isGenerating, useGenerateOutfits, useLatestGeneration, useReplaceGeneratedOutfit } from './api';
 import { OutfitCard } from './OutfitCard';
 
 /** Estación actual (hemisferio norte), para no empezar con el formulario vacío. */
@@ -37,7 +35,13 @@ export function CreatePage() {
   const { data: photos } = usePhotos();
   const { data: meta } = useMeta();
   const generate = useGenerateOutfits();
+  const { data: job } = useLatestGeneration();
+  const replaceOutfit = useReplaceGeneratedOutfit();
   const resultsRef = useRef<HTMLDivElement>(null);
+  const working = generate.isPending || isGenerating(job);
+  const results = job?.status === 'done' ? job : null;
+  const failed = generate.isError ? errorMessage(generate.error) : job?.status === 'failed' ? job.error : null;
+  const recent = results ? Date.now() - new Date(results.createdAt).getTime() < 10 * 60_000 : false;
 
   const [season, setSeason] = useState<Season[]>([currentSeason()]);
   const [weathers, setWeathers] = useState<Weather[]>([]);
@@ -45,15 +49,20 @@ export function CreatePage() {
   const [prompt, setPrompt] = useState('');
   const [count, setCount] = useState(3);
   const [usePhoto, setUsePhoto] = useState(true);
-  const [results, setResults] = useState<GenerateOutfitsResponse | null>(null);
 
   const anchorGarments = (garments ?? []).filter((g) => anchors.includes(g.id));
   const hasPhoto = (photos?.length ?? 0) > 0;
   const realAi = meta?.ai.usesRealAi ?? true;
 
+  // Baja a los resultados sólo cuando terminan mientras miras esta pantalla.
+  const prevStatus = useRef(job?.status);
   useEffect(() => {
-    if (results) resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [results]);
+    const was = prevStatus.current;
+    prevStatus.current = job?.status;
+    if ((was === 'pending' || was === 'running') && job?.status === 'done') {
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [job?.status]);
 
   const submit = () =>
     generate.mutate(
@@ -66,11 +75,7 @@ export function CreatePage() {
         usePhoto: usePhoto && hasPhoto,
         anchorGarmentIds: anchors.length ? anchors : undefined,
       },
-      { onSuccess: setResults },
     );
-
-  const replaceOutfit = (o: OutfitDTO) =>
-    setResults((r) => (r ? { ...r, outfits: r.outfits.map((x) => (x.id === o.id ? o : x)) } : r));
 
   const removeAnchor = (id: string) => {
     const next = new URLSearchParams(params);
@@ -153,9 +158,9 @@ export function CreatePage() {
           )}
         </div>
 
-        {generate.isError && (
+        {failed && !working && (
           <div className="mb-4">
-            <ErrorNote>{errorMessage(generate.error)}</ErrorNote>
+            <ErrorNote>{failed}</ErrorNote>
           </div>
         )}
 
@@ -164,18 +169,27 @@ export function CreatePage() {
           size="lg"
           className="w-full sm:w-auto"
           icon={<Scissors className="size-5" aria-hidden />}
-          loading={generate.isPending}
-          disabled={!garments?.length}
+          loading={working}
+          disabled={!garments?.length || working}
           onClick={submit}
         >
-          {generate.isPending ? 'Combinando tu armario…' : count === 1 ? 'Crear outfit' : 'Crear outfits'}
+          {working ? 'Combinando tu armario…' : count === 1 ? 'Crear outfit' : 'Crear outfits'}
         </Button>
+        {working && (
+          <p className="mt-3 max-w-md text-sm text-stone" role="status">
+            La IA está trabajando en el servidor. Puedes salir de la app o cambiar de pantalla: al volver tendrás tus outfits.
+          </p>
+        )}
       </div>
 
       {results && (
         <div ref={resultsRef} className="scroll-mt-4 pt-10">
           <h2 className="mb-4 text-2xl font-bold">
-            {results.outfits.length === 1 ? 'Tu outfit' : `${results.outfits.length} outfits para ti`}
+            {!recent
+              ? 'Tus últimos outfits'
+              : results.outfits.length === 1
+                ? 'Tu outfit'
+                : `${results.outfits.length} outfits para ti`}
           </h2>
           {results.warnings.length > 0 && (
             <ul className="mb-5 space-y-2">

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { GarmentDTO, GarmentUpdateInput } from '@modanet/shared';
-import { and, desc, eq, ilike, inArray, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AppContext } from '../../context';
 import { garments, type GarmentRow } from '../../db/schema';
 import { AppError, notFound } from '../../lib/errors';
@@ -76,7 +76,7 @@ export class GarmentService {
         else throw err;
       }
     }
-    for (const g of created) this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: g.id, mode: 'initial' });
+    for (const g of created) await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: g.id, mode: 'initial' }, { userId });
     return { garments: await Promise.all(created.map(this.toDTO)), rejected };
   }
 
@@ -103,12 +103,12 @@ export class GarmentService {
       .set({ aiStatus: 'pending', aiError: null })
       .where(eq(garments.id, row.id))
       .returning();
-    this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: row.id, mode: 'reanalyze' });
+    await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: row.id, mode: 'reanalyze' }, { userId });
     return this.toDTO(updated!);
   }
 
   /** Trabajo en segundo plano: analiza la foto y rellena la ficha. */
-  async analyze(garmentId: string, mode: 'initial' | 'reanalyze') {
+  async analyze(garmentId: string, mode: 'initial' | 'reanalyze', lastAttempt = true) {
     const [row] = await this.ctx.db.select().from(garments).where(eq(garments.id, garmentId));
     if (!row) return; // borrada mientras esperaba
     await this.ctx.db.update(garments).set({ aiStatus: 'processing' }).where(eq(garments.id, garmentId));
@@ -123,20 +123,34 @@ export class GarmentService {
         .set({ ...fields, aiStatus: 'done', aiError: null })
         .where(eq(garments.id, garmentId));
     } catch (err) {
+      // Mientras queden reintentos la prenda sigue "pendiente"; sólo el último fallo se muestra.
       await this.ctx.db
         .update(garments)
-        .set({ aiStatus: 'failed', aiError: err instanceof Error ? err.message.slice(0, 300) : 'Error desconocido' })
+        .set(
+          lastAttempt
+            ? { aiStatus: 'failed', aiError: err instanceof Error ? err.message.slice(0, 300) : 'Error desconocido' }
+            : { aiStatus: 'pending' },
+        )
         .where(eq(garments.id, garmentId));
       throw err;
     }
   }
 
+  /**
+   * Prendas que esperan análisis pero no tienen trabajo en la cola (p. ej. subidas antes de que
+   * la cola se guardara en la base de datos). Lo demás lo retoma la propia cola al arrancar.
+   */
   async resumePending() {
     const rows = await this.ctx.db
-      .select({ id: garments.id })
+      .select({ id: garments.id, userId: garments.userId })
       .from(garments)
-      .where(inArray(garments.aiStatus, ['pending', 'processing']));
-    for (const r of rows) this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: r.id, mode: 'initial' });
+      .where(
+        and(
+          inArray(garments.aiStatus, ['pending', 'processing']),
+          sql`NOT EXISTS (SELECT 1 FROM jobs j WHERE j.name = ${ANALYZE_JOB} AND j.status IN ('pending', 'running') AND j.payload->>'garmentId' = ${garments.id}::text)`,
+        ),
+      );
+    for (const r of rows) await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: r.id, mode: 'initial' }, { userId: r.userId });
     return rows.length;
   }
 }

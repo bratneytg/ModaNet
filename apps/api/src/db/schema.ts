@@ -149,3 +149,25 @@ export const settings = pgTable('settings', {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+/**
+ * Cola de trabajos en segundo plano (análisis de prendas, creación de outfits...).
+ * Vive en la base de datos: si el servidor se reinicia, lo pendiente se retoma.
+ */
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    payload: jsonb('payload').$type<unknown>().notNull(),
+    status: text('status').$type<'pending' | 'running' | 'done' | 'failed'>().notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(3),
+    runAt: timestamp('run_at', { withTimezone: true }).notNull().defaultNow(),
+    result: jsonb('result').$type<unknown>(),
+    error: text('error'),
+    ...timestamps,
+  },
+  (t) => [index('jobs_status_run_at_idx').on(t.status, t.runAt), index('jobs_user_idx').on(t.userId)],
+);

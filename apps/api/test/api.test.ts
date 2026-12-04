@@ -1,4 +1,4 @@
-import type { AuthResponse, GarmentDTO, GenerateOutfitsResponse, OutfitDTO, PhotoDTO } from '@modanet/shared';
+import type { AuthResponse, GarmentDTO, GenerateOutfitsResponse, OutfitDTO, OutfitJobDTO, PhotoDTO } from '@modanet/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sanitizeOutfits } from '../src/services/ai/anthropic';
 import { RulesProvider } from '../src/services/ai/rules';
@@ -173,6 +173,27 @@ describe('API de ModaNet', () => {
     expect(list.json().outfits.map((o: OutfitDTO) => o.id)).toEqual([outfit.id]);
   });
 
+  it('crea outfits en segundo plano y se recuperan al volver a la app', async () => {
+    const res = await t.app.inject({
+      method: 'POST',
+      url: '/api/outfits/generate-jobs',
+      headers: bearer(),
+      payload: { season: 'winter', weathers: ['rainy'], count: 2 },
+    });
+    expect(res.statusCode).toBe(202);
+    const job: OutfitJobDTO = res.json();
+    expect(['pending', 'running']).toContain(job.status);
+
+    await t.ctx.jobs.onIdle();
+    const done: OutfitJobDTO = (await t.app.inject({ method: 'GET', url: `/api/outfits/jobs/${job.id}`, headers: bearer() })).json();
+    expect(done.status).toBe('done');
+    expect(done.outfits.length).toBeGreaterThan(0);
+    expect(done.outfits[0]!.items.length).toBeGreaterThan(0);
+
+    const latest = await t.app.inject({ method: 'GET', url: '/api/outfits/jobs/latest', headers: bearer() });
+    expect(latest.json().job.id).toBe(job.id);
+  });
+
   it('gestiona fotos personales con una principal', async () => {
     const img = await solidImage({ r: 200, g: 170, b: 150 });
     const res = await t.app.inject({
@@ -221,6 +242,21 @@ describe('API de ModaNet', () => {
     });
     expect(gen.statusCode).toBe(422);
     expect(gen.json().error.code).toBe('empty_wardrobe');
+    // En segundo plano el error llega al momento, sin encolar nada.
+    const bg = await t.app.inject({
+      method: 'POST',
+      url: '/api/outfits/generate-jobs',
+      headers: { authorization: `Bearer ${other.accessToken}` },
+      payload: {},
+    });
+    expect(bg.statusCode).toBe(422);
+    // Y no puede ver las peticiones de otra persona.
+    const latest = await t.app.inject({
+      method: 'GET',
+      url: '/api/outfits/jobs/latest',
+      headers: { authorization: `Bearer ${other.accessToken}` },
+    });
+    expect(latest.json().job).toBeNull();
   });
 
   it('borrar una prenda conserva el outfit con un hueco', async () => {

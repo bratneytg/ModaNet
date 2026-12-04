@@ -7,6 +7,7 @@ import { Button, ErrorNote, cx } from '../../components/ui';
 import { errorMessage, getServerUrl, needsServerUrl, request } from '../../lib/api';
 import {
   biometricAvailable,
+  biometricName,
   biometricCredentials,
   enableBiometricLogin,
   hasBiometricLogin,
@@ -120,7 +121,7 @@ export function AuthPage() {
     await enter(creds.email, creds.password, true);
   };
 
-  // Si ya activaste la huella, la pide nada más abrir la app.
+  // Si ya activaste la huella o Face ID, lo pide nada más abrir la app.
   useEffect(() => {
     if (bio.saved && !autoPrompted.current && status === 'anonymous' && !needsServerUrl()) {
       autoPrompted.current = true;
@@ -256,7 +257,7 @@ export function AuthPage() {
               {bio.available && !bio.saved && (
                 <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                   <input type="checkbox" className="size-4 accent-denim" checked={rememberBio} onChange={(e) => setRememberBio(e.target.checked)} />
-                  Entrar con huella la próxima vez
+                  Entrar con {biometricName()} la próxima vez
                 </label>
               )}
 
@@ -273,7 +274,7 @@ export function AuthPage() {
                   onClick={() => void withFingerprint()}
                   disabled={busy || opening}
                 >
-                  Entrar con huella
+                  Entrar con {biometricName()}
                 </Button>
               )}
             </form>

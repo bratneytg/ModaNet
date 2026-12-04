@@ -5,7 +5,8 @@ import { PhotoPicker } from '../../components/PhotoPicker';
 import { useToast } from '../../components/Toast';
 import { Button, ChipGroup, ErrorNote, PageHeader, Section, Spinner, cx } from '../../components/ui';
 import { errorMessage, getServerUrl, mediaUrl, request } from '../../lib/api';
-import { biometricAvailable, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin } from '../../lib/biometric';
+import { biometricAvailable, biometricName, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin } from '../../lib/biometric';
+import { Capacitor } from '@capacitor/core';
 import { isNative } from '../../lib/platform';
 import { useAuth } from '../auth/AuthProvider';
 import { ServerSettings } from '../auth/ServerSettings';
@@ -279,7 +280,7 @@ function BiometricSection() {
       await enableBiometricLogin(user.email, password);
       setPassword('');
       setState({ ...state, saved: true });
-      toast('Huella activada');
+      toast(`${biometricName() === 'huella' ? 'Huella activada' : `${biometricName()} activado`}`);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -290,13 +291,18 @@ function BiometricSection() {
   const deactivate = async () => {
     await disableBiometricLogin();
     setState({ ...state, saved: false });
-    toast('Huella desactivada');
+    toast(`${biometricName() === 'huella' ? 'Huella desactivada' : `${biometricName()} desactivado`}`);
   };
 
   return (
-    <Section title="Entrar con huella" hint="Tu email y tu contraseña se guardan cifrados en este móvil y sólo se abren con tu huella.">
+    <Section
+      title={`Entrar con ${biometricName()}`}
+      hint={`Tu email y tu contraseña se guardan cifrados en este móvil y sólo se abren con ${biometricName() === 'huella' ? 'tu huella' : biometricName()}.`}
+    >
       {!state.available ? (
-        <p className="text-sm text-stone">Este móvil no tiene huella configurada. Actívala en los ajustes de Android.</p>
+        <p className="text-sm text-stone">
+          Este móvil no tiene {biometricName()} configurado. Actívalo en los ajustes de {Capacitor.getPlatform() === 'ios' ? 'iOS' : 'Android'}.
+        </p>
       ) : state.saved ? (
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-2 text-[15px]">
@@ -313,7 +319,7 @@ function BiometricSection() {
             <input className="field" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           <Button variant="solid" icon={<Fingerprint className="size-5" aria-hidden />} onClick={activate} loading={busy} disabled={!password}>
-            Activar huella
+            Activar {biometricName()}
           </Button>
           {error && (
             <div className="w-full">

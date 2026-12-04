@@ -2,6 +2,8 @@ import { Bookmark, CircleUserRound, Scissors, Shirt } from 'lucide-react';
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { Spinner, cx } from '../components/ui';
+import { isGenerating, useLatestGeneration } from '../features/outfits/api';
+import { GenerationWatcher } from '../features/outfits/GenerationWatcher';
 
 /**
  * Navegación: barra inferior en el móvil, columna lateral en pantallas grandes.
@@ -15,8 +17,11 @@ const NAV = [
 ] as const;
 
 export function Layout() {
+  const { data: job } = useLatestGeneration();
+  const generating = isGenerating(job);
   return (
     <div className="min-h-dvh lg:flex">
+      <GenerationWatcher />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-paper focus:p-2">
         Saltar al contenido
       </a>
@@ -68,8 +73,9 @@ export function Layout() {
                 {({ isActive }) =>
                   'primary' in rest ? (
                     <>
-                      <span className={cx('grid h-8 w-14 place-items-center rounded-full', isActive ? 'bg-denim text-tape' : 'bg-tape text-denim')}>
-                        <Icon className="size-5" aria-hidden />
+                      <span className={cx('relative grid h-8 w-14 place-items-center rounded-full', isActive ? 'bg-denim text-tape' : 'bg-tape text-denim')}>
+                        <Icon className={cx('size-5', generating && 'animate-spin [animation-duration:2.4s]')} aria-hidden />
+                        {generating && <span className="sr-only">(creando outfits)</span>}
                       </span>
                       {label}
                     </>

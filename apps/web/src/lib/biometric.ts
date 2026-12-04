@@ -1,18 +1,27 @@
-import { AccessControl, NativeBiometric } from '@capgo/capacitor-native-biometric';
+import { Capacitor } from '@capacitor/core';
+import { AccessControl, BiometryType, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import { getServerUrl } from './api';
 import { isNative } from './platform';
 
 /**
- * Entrar con huella (sólo en la app Android).
- * El email y la contraseña se guardan cifrados en el almacén seguro del móvil (Android Keystore)
- * y sólo se pueden leer después de poner la huella. El servidor no cambia: la app hace un login normal.
+ * Entrar con huella o Face ID (sólo en las apps de Android e iOS).
+ * El email y la contraseña se guardan cifrados en el almacén seguro del móvil (Android Keystore o
+ * el llavero de iOS) y sólo se pueden leer tras identificarte. El servidor no cambia: la app hace un login normal.
  */
 const server = () => `modanet:${getServerUrl() || 'local'}`;
+
+let label = Capacitor.getPlatform() === 'ios' ? 'Face ID' : 'huella';
+
+/** Cómo se llama el desbloqueo en este móvil: "huella", "Face ID" o "Touch ID". */
+export const biometricName = () => label;
 
 export async function biometricAvailable(): Promise<boolean> {
   if (!isNative) return false;
   try {
-    return (await NativeBiometric.isAvailable()).isAvailable;
+    const r = await NativeBiometric.isAvailable();
+    if (r.biometryType === BiometryType.FACE_ID) label = 'Face ID';
+    else if (r.biometryType === BiometryType.TOUCH_ID) label = 'Touch ID';
+    return r.isAvailable;
   } catch {
     return false;
   }
@@ -42,7 +51,7 @@ export async function biometricCredentials(): Promise<{ email: string; password:
     const c = await NativeBiometric.getSecureCredentials({
       server: server(),
       title: 'Entrar en ModaNet',
-      subtitle: 'Pon el dedo en el sensor',
+      subtitle: label === 'huella' ? 'Pon el dedo en el sensor' : undefined,
       negativeButtonText: 'Usar contraseña',
     });
     return { email: c.username, password: c.password };

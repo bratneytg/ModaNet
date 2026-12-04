@@ -36,7 +36,7 @@ export async function createContext(
   });
   const settingsService = new SettingsService(handle.db, config);
   await settingsService.load();
-  const jobs = new JobQueue(2);
+  const jobs = new JobQueue(handle.db, 2);
   const initial = overrides.ai ? { provider: overrides.ai, warning: null } : createAI(settingsService.ai);
 
   const ctx: AppContext = {
@@ -55,7 +55,7 @@ export async function createContext(
       ctx.aiWarning = next.warning;
     },
     async close() {
-      jobs.stop();
+      await jobs.stop();
       await handle.close();
     },
   };

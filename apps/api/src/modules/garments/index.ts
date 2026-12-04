@@ -57,8 +57,8 @@ export const garmentsModule: AppModule = {
 
   async setup(ctx) {
     const service = new GarmentService(ctx);
-    ctx.jobs.register<{ garmentId: string; mode: 'initial' | 'reanalyze' }>(ANALYZE_JOB, (p) =>
-      service.analyze(p.garmentId, p.mode),
+    ctx.jobs.register<{ garmentId: string; mode: 'initial' | 'reanalyze' }>(ANALYZE_JOB, (p, job) =>
+      service.analyze(p.garmentId, p.mode, job.lastAttempt),
     );
     await service.resumePending();
   },

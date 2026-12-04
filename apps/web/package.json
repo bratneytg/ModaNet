@@ -12,11 +12,15 @@
     "android:sync": "vite build && cap sync android",
     "android:open": "cap open android",
     "android:apk": "vite build && cap sync android && cd android && ./gradlew assembleRelease",
-    "android:assets": "node scripts/android-assets.mjs"
+    "assets": "node scripts/app-assets.mjs",
+    "ios:sync": "vite build && cap sync ios",
+    "ios:open": "cap open ios"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
     "@capacitor/preferences": "^8.0.1",
     "@capgo/capacitor-native-biometric": "^8.9.3",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

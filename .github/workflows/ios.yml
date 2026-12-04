@@ -1,0 +1,81 @@
+name: App iOS
+
+# Compila la app de iPhone en cada cambio y publica el .ipa (sin firmar) en "Releases".
+# Para instalarlo en tu iPhone sin cuenta de desarrollador de pago: Sideloadly (Windows o Mac)
+# lo firma con tu Apple ID gratuito. Con firma gratuita la app caduca a los 7 días y se reinstala igual.
+# Alternativa sin instalar nada: abre la web en Safari → Compartir → "Añadir a pantalla de inicio".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/shared/**'
+      - 'package-lock.json'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Compilar app iOS
+    runs-on: macos-latest
+    env:
+      VERSION_NAME: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Compilar la web
+        run: npm run build -w @modanet/web
+        env:
+          VITE_API_URL: ${{ vars.MODANET_API_URL }}
+
+      - name: Copiar la web al proyecto iOS
+        working-directory: apps/web
+        run: npx cap sync ios
+
+      - name: Compilar la app (sin firmar)
+        working-directory: apps/web/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            build | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+          mkdir -p Payload "$GITHUB_WORKSPACE/out"
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/out/ModaNet-$VERSION_NAME.ipa" Payload
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ModaNet-iOS-${{ env.VERSION_NAME }}
+          path: out/*.ipa
+
+      - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ios-v$VERSION_NAME" out/*.ipa \
+            --title "ModaNet iOS $VERSION_NAME" \
+            --notes "App de iPhone compilada desde ${GITHUB_SHA::7}, sin firmar. Instálala con Sideloadly usando tu Apple ID." \
+            --target "$GITHUB_SHA" \
+            --latest=false
