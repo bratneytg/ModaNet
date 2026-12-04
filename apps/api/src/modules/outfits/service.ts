@@ -13,6 +13,7 @@ import { garments, outfitItems, outfits, personalPhotos, users, type GarmentRow,
 import { AppError, notFound } from '../../lib/errors';
 import { toAiImage } from '../../lib/images';
 import { buildRuleOutfits, type OutfitGenerationResult, type WardrobeItem } from '../../services/ai';
+import { RULE_TEXT } from '../../services/ai/rules-text';
 import { toGarmentDTO } from '../mappers';
 
 type GenerateInput = z.output<typeof outfitGenerateSchema>;
@@ -104,6 +105,7 @@ export class OutfitService {
       anchorIds,
       profile: user.profile ?? {},
       userName: user.name,
+      lang: input.lang,
       personalPhoto,
     };
 
@@ -116,7 +118,7 @@ export class OutfitService {
       if (!ai.usesRealAi || isUserError) throw err;
       console.error('[outfits] Falló la IA, usando reglas:', err instanceof Error ? err.message : err);
       result = buildRuleOutfits(request);
-      result.warnings.unshift('La IA no respondió, así que estos outfits se han creado con reglas básicas.');
+      result.warnings.unshift(RULE_TEXT[input.lang].aiFailed);
     }
 
     const created = await db.transaction(async (tx) => {

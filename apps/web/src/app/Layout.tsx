@@ -4,26 +4,28 @@ import { NavLink, Outlet } from 'react-router';
 import { Spinner, cx } from '../components/ui';
 import { isGenerating, useLatestGeneration } from '../features/outfits/api';
 import { GenerationWatcher } from '../features/outfits/GenerationWatcher';
+import { useI18n, type TKey } from '../i18n';
 
 /**
  * Navegación: barra inferior en el móvil, columna lateral en pantallas grandes.
  * Para añadir una sección nueva basta con añadirla a NAV y a las rutas.
  */
 const NAV = [
-  { to: '/wardrobe', label: 'Armario', icon: Shirt },
-  { to: '/create', label: 'Crear', icon: Scissors, primary: true },
-  { to: '/looks', label: 'Looks', icon: Bookmark },
-  { to: '/profile', label: 'Perfil', icon: CircleUserRound },
-] as const;
+  { to: '/wardrobe', label: 'nav.wardrobe', icon: Shirt },
+  { to: '/create', label: 'nav.create', icon: Scissors, primary: true },
+  { to: '/looks', label: 'nav.looks', icon: Bookmark },
+  { to: '/profile', label: 'nav.profile', icon: CircleUserRound },
+] as const satisfies readonly { to: string; label: TKey; icon: unknown; primary?: boolean }[];
 
 export function Layout() {
+  const { t } = useI18n();
   const { data: job } = useLatestGeneration();
   const generating = isGenerating(job);
   return (
     <div className="min-h-dvh lg:flex">
       <GenerationWatcher />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-paper focus:p-2">
-        Saltar al contenido
+        {t('nav.skip')}
       </a>
 
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:bg-denim lg:px-5 lg:py-8 lg:text-chalk">
@@ -31,7 +33,7 @@ export function Layout() {
           ModaNet
         </p>
         <div className="selvedge mt-2 w-20" aria-hidden />
-        <nav aria-label="Principal" className="mt-10 flex flex-col gap-1">
+        <nav aria-label={t('nav.main')} className="mt-10 flex flex-col gap-1">
           {NAV.map(({ to, label, icon: Icon, ...rest }) => (
             <NavLink
               key={to}
@@ -45,7 +47,7 @@ export function Layout() {
               }
             >
               <Icon className="size-5" aria-hidden />
-              {label}
+              {t(label)}
             </NavLink>
           ))}
         </nav>
@@ -58,7 +60,7 @@ export function Layout() {
       </main>
 
       <nav
-        aria-label="Principal"
+        aria-label={t('nav.main')}
         className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
         <ul className="mx-auto flex max-w-md items-stretch justify-around">
@@ -75,16 +77,16 @@ export function Layout() {
                     <>
                       <span className={cx('relative grid h-8 w-14 place-items-center rounded-full', isActive ? 'bg-denim text-tape' : 'bg-tape text-denim')}>
                         <Icon className={cx('size-5', generating && 'animate-spin [animation-duration:2.4s]')} aria-hidden />
-                        {generating && <span className="sr-only">(creando outfits)</span>}
+                        {generating && <span className="sr-only">{t('nav.generating')}</span>}
                       </span>
-                      {label}
+                      {t(label)}
                     </>
                   ) : (
                     <>
                       <span className={cx('grid h-8 w-14 place-items-center rounded-full', isActive && 'bg-denim/8')}>
                         <Icon className="size-5" aria-hidden strokeWidth={isActive ? 2.4 : 2} />
                       </span>
-                      {label}
+                      {t(label)}
                     </>
                   )
                 }

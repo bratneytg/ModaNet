@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { getServerUrl, request, setServerUrl } from '../../lib/api';
 import { Button, ErrorNote } from '../../components/ui';
+import { useI18n } from '../../i18n';
 
 /** Dirección del servidor de ModaNet. Necesaria en la app Android; en la web se usa el mismo dominio. */
 export function ServerSettings({ onSaved }: { onSaved?: () => void }) {
+  const { t } = useI18n();
   const [value, setValue] = useState(getServerUrl());
   const [status, setStatus] = useState<'idle' | 'checking' | 'ok' | 'error'>('idle');
   const [error, setError] = useState('');
@@ -12,7 +14,7 @@ export function ServerSettings({ onSaved }: { onSaved?: () => void }) {
     const url = value.trim();
     if (url && !/^https?:\/\/.+/.test(url)) {
       setStatus('error');
-      setError('Escribe la dirección completa, con http:// o https://');
+      setError(t('server.full_url'));
       return;
     }
     setStatus('checking');
@@ -25,14 +27,14 @@ export function ServerSettings({ onSaved }: { onSaved?: () => void }) {
     } catch {
       await setServerUrl(previous);
       setStatus('error');
-      setError(`No hay ningún servidor de ModaNet en ${url || 'esta dirección'}.`);
+      setError(t('server.not_found', { url: url || t('server.this_address') }));
     }
   };
 
   return (
     <div className="space-y-3">
       <label className="block">
-        <span className="label">Dirección del servidor</span>
+        <span className="label">{t('server.address')}</span>
         <input
           className="field"
           type="url"
@@ -48,9 +50,9 @@ export function ServerSettings({ onSaved }: { onSaved?: () => void }) {
         />
       </label>
       {status === 'error' && <ErrorNote>{error}</ErrorNote>}
-      {status === 'ok' && <p className="text-sm text-denim">Conectado.</p>}
+      {status === 'ok' && <p className="text-sm text-denim">{t('server.connected')}</p>}
       <Button type="button" variant="solid" size="sm" onClick={save} loading={status === 'checking'}>
-        Conectar
+        {t('server.connect')}
       </Button>
     </div>
   );

@@ -4,6 +4,8 @@ import { Fingerprint } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { Button, ErrorNote, cx } from '../../components/ui';
+import { useI18n } from '../../i18n';
+import { validationMessage } from '../../i18n/validation';
 import { errorMessage, getServerUrl, needsServerUrl, request } from '../../lib/api';
 import {
   biometricAvailable,
@@ -35,6 +37,7 @@ function Sconce({ side }: { side: 'left' | 'right' }) {
 }
 
 export function AuthPage() {
+  const { t } = useI18n();
   const { status, login, register } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -107,10 +110,10 @@ export function AuthPage() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (mode === 'register' && form.password !== form.password2) {
-      return fail('Las dos contraseñas no coinciden');
+      return fail(t('val.mismatch'));
     }
     const parsed = (mode === 'login' ? loginSchema : registerSchema).safeParse(form);
-    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Revisa los datos');
+    if (!parsed.success) return fail(validationMessage(parsed.error.issues[0]?.message));
     void enter(parsed.data.email, parsed.data.password);
   };
 
@@ -184,9 +187,9 @@ export function AuthPage() {
                   style={error ? { animation: 'shake 380ms ease-in-out' } : undefined}
                 >
                   <p className="mb-3 font-display text-lg font-bold">
-                    {mode === 'login' ? 'Pasa, tu armario te espera' : 'Abre tu armario en ModaNet'}
+                    {mode === 'login' ? t('auth.greeting_login') : t('auth.greeting_register')}
                   </p>
-            <div role="tablist" aria-label="Acceso" className="mb-4 grid grid-cols-2 rounded-full bg-chalk p-1">
+            <div role="tablist" aria-label={t('auth.tabs')} className="mb-4 grid grid-cols-2 rounded-full bg-chalk p-1">
               {(['login', 'register'] as const).map((m) => (
                 <button
                   key={m}
@@ -201,7 +204,7 @@ export function AuthPage() {
                     mode === m ? 'bg-denim text-chalk' : 'text-stone',
                   )}
                 >
-                  {m === 'login' ? 'Entrar' : 'Crear cuenta'}
+                  {m === 'login' ? t('auth.tab_login') : t('auth.tab_register')}
                 </button>
               ))}
             </div>
@@ -209,12 +212,12 @@ export function AuthPage() {
             <form onSubmit={submit} className="space-y-3.5" noValidate>
               {mode === 'register' && (
                 <label className="block">
-                  <span className="label">Nombre</span>
+                  <span className="label">{t('auth.name')}</span>
                   <input className="field" autoComplete="given-name" value={form.name} onChange={set('name')} />
                 </label>
               )}
               <label className="block">
-                <span className="label">Email</span>
+                <span className="label">{t('auth.email')}</span>
                 <input
                   className="field"
                   type="email"
@@ -226,7 +229,7 @@ export function AuthPage() {
                 />
               </label>
               <label className="block">
-                <span className="label">Contraseña</span>
+                <span className="label">{t('auth.password')}</span>
                 <input
                   className="field"
                   type="password"
@@ -234,11 +237,11 @@ export function AuthPage() {
                   value={form.password}
                   onChange={set('password')}
                 />
-                {mode === 'register' && <span className="mt-1 block text-xs text-stone">Mínimo 8 caracteres.</span>}
+                {mode === 'register' && <span className="mt-1 block text-xs text-stone">{t('auth.password_min')}</span>}
               </label>
               {mode === 'register' && (
                 <label className="block">
-                  <span className="label">Repite la contraseña</span>
+                  <span className="label">{t('auth.password2')}</span>
                   <input
                     className={cx('field', mismatch && 'border-selvedge focus:border-selvedge')}
                     type="password"
@@ -247,9 +250,9 @@ export function AuthPage() {
                     onChange={set('password2')}
                     aria-invalid={mismatch}
                   />
-                  {mismatch && <span className="mt-1 block text-xs text-selvedge">Las dos contraseñas no coinciden.</span>}
+                  {mismatch && <span className="mt-1 block text-xs text-selvedge">{t('auth.mismatch')}</span>}
                   {!mismatch && form.password2 && form.password2 === form.password && (
-                    <span className="mt-1 block text-xs text-denim">Coinciden.</span>
+                    <span className="mt-1 block text-xs text-denim">{t('auth.match')}</span>
                   )}
                 </label>
               )}
@@ -257,13 +260,13 @@ export function AuthPage() {
               {bio.available && !bio.saved && (
                 <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                   <input type="checkbox" className="size-4 accent-denim" checked={rememberBio} onChange={(e) => setRememberBio(e.target.checked)} />
-                  Entrar con {biometricName()} la próxima vez
+                  {t('auth.remember_bio', { bio: biometricName() })}
                 </label>
               )}
 
               <ErrorNote>{mismatch ? null : error}</ErrorNote>
               <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy && !opening} disabled={needsServerUrl() || opening}>
-                {mode === 'login' ? 'Abrir la puerta' : 'Crear mi armario'}
+                {mode === 'login' ? t('auth.submit_login') : t('auth.submit_register')}
               </Button>
               {bio.saved && mode === 'login' && (
                 <Button
@@ -274,7 +277,7 @@ export function AuthPage() {
                   onClick={() => void withFingerprint()}
                   disabled={busy || opening}
                 >
-                  Entrar con {biometricName()}
+                  {t('auth.with_bio', { bio: biometricName() })}
                 </Button>
               )}
             </form>
@@ -292,17 +295,17 @@ export function AuthPage() {
 
       {/* Ajuste oculto: mantén pulsado "ModaNet" para cambiar de servidor */}
       {serverOpen && !opening && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-denim/60 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Servidor">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-denim/60 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label={t('server.title')}>
           <div className="w-full max-w-md rounded-2xl bg-paper p-5 shadow-xl">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-lg font-bold">Servidor</h2>
+              <h2 className="text-lg font-bold">{t('server.title')}</h2>
               {!needsServerUrl() && (
                 <button className="text-sm text-stone underline underline-offset-4" onClick={() => setServerOpen(false)}>
-                  Cerrar
+                  {t('common.close')}
                 </button>
               )}
             </div>
-            <p className="mb-3 text-sm text-stone">Ahora: {getServerUrl() || 'el de esta web'}</p>
+            <p className="mb-3 text-sm text-stone">{t('server.now', { url: getServerUrl() || t('server.this_site') })}</p>
             <ServerSettings onSaved={() => setServerOpen(false)} />
           </div>
         </div>

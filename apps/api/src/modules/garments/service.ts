@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { GarmentDTO, GarmentUpdateInput } from '@modanet/shared';
+import { DEFAULT_LANG, type GarmentDTO, type GarmentUpdateInput, type Lang } from '@modanet/shared';
 import { and, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AppContext } from '../../context';
 import { garments, type GarmentRow } from '../../db/schema';
@@ -56,7 +56,7 @@ export class GarmentService {
   }
 
   /** Guarda las fotos, crea las prendas y lanza su análisis en segundo plano. */
-  async createFromUploads(userId: string, files: UploadedFile[]) {
+  async createFromUploads(userId: string, files: UploadedFile[], lang: Lang = DEFAULT_LANG) {
     const created: GarmentRow[] = [];
     const rejected: string[] = [];
     for (const file of files) {
@@ -76,7 +76,7 @@ export class GarmentService {
         else throw err;
       }
     }
-    for (const g of created) await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: g.id, mode: 'initial' }, { userId });
+    for (const g of created) await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: g.id, mode: 'initial', lang }, { userId });
     return { garments: await Promise.all(created.map(this.toDTO)), rejected };
   }
 
@@ -96,19 +96,19 @@ export class GarmentService {
     await Promise.all([this.ctx.storage.delete(row.imageKey), this.ctx.storage.delete(row.thumbKey)]);
   }
 
-  async requestAnalysis(userId: string, id: string) {
+  async requestAnalysis(userId: string, id: string, lang: Lang = DEFAULT_LANG) {
     const row = await this.getRow(userId, id);
     const [updated] = await this.ctx.db
       .update(garments)
       .set({ aiStatus: 'pending', aiError: null })
       .where(eq(garments.id, row.id))
       .returning();
-    await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: row.id, mode: 'reanalyze' }, { userId });
+    await this.ctx.jobs.enqueue(ANALYZE_JOB, { garmentId: row.id, mode: 'reanalyze', lang }, { userId });
     return this.toDTO(updated!);
   }
 
   /** Trabajo en segundo plano: analiza la foto y rellena la ficha. */
-  async analyze(garmentId: string, mode: 'initial' | 'reanalyze', lastAttempt = true) {
+  async analyze(garmentId: string, mode: 'initial' | 'reanalyze', lastAttempt = true, lang: Lang = DEFAULT_LANG) {
     const [row] = await this.ctx.db.select().from(garments).where(eq(garments.id, garmentId));
     if (!row) return; // borrada mientras esperaba
     await this.ctx.db.update(garments).set({ aiStatus: 'processing' }).where(eq(garments.id, garmentId));
@@ -116,7 +116,7 @@ export class GarmentService {
       const obj = await this.ctx.storage.get(row.imageKey);
       if (!obj) throw new Error('La imagen de la prenda no existe en el almacenamiento');
       const [image, dominant] = await Promise.all([toAiImage(obj.body), dominantColor(obj.body)]);
-      const analysis = await this.ctx.ai.analyzeGarment({ image, dominant });
+      const analysis = await this.ctx.ai.analyzeGarment({ image, dominant, lang });
       const fields = mergeAnalysis(row, analysis, mode === 'initial' && this.ctx.ai.usesRealAi);
       await this.ctx.db
         .update(garments)

@@ -1,11 +1,20 @@
-import { STYLE_LABELS, STYLES, changePasswordSchema, type Style } from '@modanet/shared';
+import { LANGS, LANG_NAMES, STYLES, changePasswordSchema, type Style } from '@modanet/shared';
 import { Fingerprint, LogOut, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PhotoPicker } from '../../components/PhotoPicker';
 import { useToast } from '../../components/Toast';
 import { Button, ChipGroup, ErrorNote, PageHeader, Section, Spinner, cx } from '../../components/ui';
+import { useI18n } from '../../i18n';
+import { validationMessage } from '../../i18n/validation';
 import { errorMessage, getServerUrl, mediaUrl, request } from '../../lib/api';
-import { biometricAvailable, biometricName, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin } from '../../lib/biometric';
+import {
+  biometricAvailable,
+  biometricName,
+  biometricYour,
+  disableBiometricLogin,
+  enableBiometricLogin,
+  hasBiometricLogin,
+} from '../../lib/biometric';
 import { Capacitor } from '@capacitor/core';
 import { isNative } from '../../lib/platform';
 import { useAuth } from '../auth/AuthProvider';
@@ -15,32 +24,31 @@ import { useDeletePhoto, usePhotos, useSetPrimaryPhoto, useUpdateProfile, useUpl
 
 export function ProfilePage() {
   const { user, logout } = useAuth();
+  const { t } = useI18n();
   const { data: meta } = useMeta();
   if (!user) return null;
   return (
     <div className="max-w-2xl pb-10">
       <PageHeader title={user.name}>
         <Button variant="ghost" size="sm" icon={<LogOut className="size-4" aria-hidden />} onClick={logout}>
-          Cerrar sesión
+          {t('profile.logout')}
         </Button>
       </PageHeader>
       <p className="-mt-3 mb-8 text-stone">{user.email}</p>
 
       <PhotosSection />
       <StyleSection />
+      <LanguageSection />
       {isNative && <BiometricSection />}
 
-      <Section title="Servidor">
+      <Section title={t('server.title')}>
         {isNative ? (
           <ServerSettings />
         ) : (
-          <p className="text-sm text-stone">Conectado a {getServerUrl() || window.location.origin}.</p>
+          <p className="text-sm text-stone">{t('server.connected_to', { url: getServerUrl() || window.location.origin })}</p>
         )}
         {meta && (
-          <p className="mt-3 text-sm text-stone">
-            ModaNet {meta.version}.{' '}
-            {meta.ai.usesRealAi ? 'IA conectada.' : 'Sin IA: las prendas y los outfits usan reglas básicas.'}
-          </p>
+          <p className="mt-3 text-sm text-stone">{t('profile.version', { version: meta.version })}</p>
         )}
       </Section>
 
@@ -50,6 +58,7 @@ export function ProfilePage() {
 }
 
 function PhotosSection() {
+  const { t } = useI18n();
   const { data: photos, isLoading } = usePhotos();
   const upload = useUploadPhotos();
   const setPrimary = useSetPrimaryPhoto();
@@ -58,15 +67,15 @@ function PhotosSection() {
 
   return (
     <Section
-      title="Tus fotos"
-      hint="La IA usa tu foto principal para elegir colores y cortes que te favorezcan. Sólo tú puedes verlas."
+      title={t('profile.photos')}
+      hint={t('profile.photos_hint')}
     >
       <div className="mb-4 flex flex-wrap gap-2">
         <PhotoPicker
           facing="user"
-          cameraLabel="Hacerme una foto"
+          cameraLabel={t('profile.take_photo')}
           busy={upload.isPending}
-          onFiles={(files) => upload.mutate(files, { onSuccess: () => toast('Foto añadida') })}
+          onFiles={(files) => upload.mutate(files, { onSuccess: () => toast(t('profile.photo_added')) })}
         />
       </div>
       {upload.isError && <ErrorNote>{errorMessage(upload.error)}</ErrorNote>}
@@ -77,21 +86,21 @@ function PhotosSection() {
             <figure key={p.id} className="relative">
               <img
                 src={mediaUrl(p.thumbUrl)}
-                alt={p.isPrimary ? 'Tu foto principal' : 'Foto tuya'}
+                alt={p.isPrimary ? t('profile.photo_primary_alt') : t('profile.photo_alt')}
                 className={cx('aspect-[3/4] w-full rounded-xl object-cover', p.isPrimary && 'ring-3 ring-tape ring-offset-2 ring-offset-chalk')}
               />
               <figcaption className="mt-1.5 flex items-center justify-between">
                 {p.isPrimary ? (
-                  <span className="text-xs font-semibold">Principal</span>
+                  <span className="text-xs font-semibold">{t('profile.primary')}</span>
                 ) : (
                   <button className="flex items-center gap-1 text-xs text-stone hover:text-denim" onClick={() => setPrimary.mutate(p.id)}>
-                    <Star className="size-3.5" aria-hidden /> Hacer principal
+                    <Star className="size-3.5" aria-hidden /> {t('profile.make_primary')}
                   </button>
                 )}
                 <button
-                  aria-label="Eliminar foto"
+                  aria-label={t('profile.delete_photo')}
                   className="grid size-8 place-items-center rounded-full text-stone hover:text-selvedge"
-                  onClick={() => confirm('¿Eliminar esta foto?') && remove.mutate(p.id)}
+                  onClick={() => confirm(t('profile.confirm_delete_photo')) && remove.mutate(p.id)}
                 >
                   <Trash2 className="size-4" />
                 </button>
@@ -105,6 +114,7 @@ function PhotosSection() {
 }
 
 function StyleSection() {
+  const { t, labels } = useI18n();
   const { user } = useAuth();
   const update = useUpdateProfile();
   const toast = useToast();
@@ -118,43 +128,43 @@ function StyleSection() {
   const save = () =>
     update.mutate(
       { name: name.trim() || user!.name, profile: { preferredStyles: styles, styleNotes, fitNotes } },
-      { onSuccess: () => toast('Perfil guardado') },
+      { onSuccess: () => toast(t('profile.saved')) },
     );
 
   return (
-    <Section title="Tu estilo" hint="Lo tiene en cuenta el estilista en cada outfit.">
+    <Section title={t('profile.style')} hint={t('profile.style_hint')}>
       <div className="space-y-5">
         <label className="block max-w-sm">
-          <span className="label">Nombre</span>
+          <span className="label">{t('profile.name')}</span>
           <input className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
         </label>
         <div>
-          <span className="label">Estilos que te gustan</span>
-          <ChipGroup name="Estilos que te gustan" multiple options={STYLES} labels={STYLE_LABELS} value={styles} onChange={setStyles} />
+          <span className="label">{t('profile.liked_styles')}</span>
+          <ChipGroup name={t('profile.liked_styles')} multiple options={STYLES} labels={labels.style} value={styles} onChange={setStyles} />
         </div>
         <label className="block">
-          <span className="label">Cómo te gusta vestir</span>
+          <span className="label">{t('profile.how_dress')}</span>
           <textarea
             className="field min-h-20"
             maxLength={500}
-            placeholder="Prefiero tonos tierra, nada de estampados grandes, siempre zapatillas si se puede…"
+            placeholder={t('profile.how_dress_placeholder')}
             value={styleNotes}
             onChange={(e) => setStyleNotes(e.target.value)}
           />
         </label>
         <label className="block">
-          <span className="label">Tallas y ajuste</span>
+          <span className="label">{t('profile.fit')}</span>
           <textarea
             className="field min-h-16"
             maxLength={300}
-            placeholder="Me gustan los pantalones rectos, no muy ajustados…"
+            placeholder={t('profile.fit_placeholder')}
             value={fitNotes}
             onChange={(e) => setFitNotes(e.target.value)}
           />
         </label>
         {update.isError && <ErrorNote>{errorMessage(update.error)}</ErrorNote>}
         <Button variant="solid" onClick={save} loading={update.isPending}>
-          Guardar perfil
+          {t('profile.save')}
         </Button>
       </div>
     </Section>
@@ -162,6 +172,7 @@ function StyleSection() {
 }
 
 function AccountSection() {
+  const { t } = useI18n();
   const { logout, user } = useAuth();
   const toast = useToast();
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
@@ -172,13 +183,13 @@ function AccountSection() {
   const changePassword = async () => {
     setError('');
     const parsed = changePasswordSchema.safeParse(pw);
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Revisa los datos');
+    if (!parsed.success) return setError(validationMessage(parsed.error.issues[0]?.message));
     setBusy('pw');
     try {
       await request('/api/me/password', { method: 'POST', body: parsed.data });
       if (user && (await hasBiometricLogin())) await enableBiometricLogin(user.email, parsed.data.newPassword);
       setPw({ currentPassword: '', newPassword: '' });
-      toast('Contraseña cambiada');
+      toast(t('profile.password_changed'));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -188,7 +199,7 @@ function AccountSection() {
 
   const deleteAccount = async () => {
     setError('');
-    if (!confirm('Se borrarán tu cuenta, tus prendas, tus fotos y tus outfits. No se puede deshacer. ¿Continuar?')) return;
+    if (!confirm(t('profile.confirm_delete_account'))) return;
     setBusy('delete');
     try {
       await request('/api/me', { method: 'DELETE', body: { password: delPw } });
@@ -201,17 +212,17 @@ function AccountSection() {
   };
 
   return (
-    <Section title="Cuenta">
+    <Section title={t('profile.account')}>
       <ErrorNote>{error}</ErrorNote>
       <details className="mt-3 rounded-xl border border-line bg-paper px-4 py-3">
-        <summary className="cursor-pointer font-medium">Cambiar contraseña</summary>
+        <summary className="cursor-pointer font-medium">{t('profile.change_password')}</summary>
         <div className="mt-4 space-y-3">
           <input
             className="field"
             type="password"
             autoComplete="current-password"
-            placeholder="Contraseña actual"
-            aria-label="Contraseña actual"
+            placeholder={t('profile.current_password')}
+            aria-label={t('profile.current_password')}
             value={pw.currentPassword}
             onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })}
           />
@@ -219,31 +230,31 @@ function AccountSection() {
             className="field"
             type="password"
             autoComplete="new-password"
-            placeholder="Contraseña nueva (mínimo 8)"
-            aria-label="Contraseña nueva"
+            placeholder={t('profile.new_password')}
+            aria-label={t('profile.new_password_label')}
             value={pw.newPassword}
             onChange={(e) => setPw({ ...pw, newPassword: e.target.value })}
           />
           <Button variant="solid" size="sm" onClick={changePassword} loading={busy === 'pw'}>
-            Cambiar contraseña
+            {t('profile.change_password')}
           </Button>
         </div>
       </details>
       <details className="mt-3 rounded-xl border border-line bg-paper px-4 py-3">
-        <summary className="cursor-pointer font-medium text-selvedge">Eliminar cuenta</summary>
+        <summary className="cursor-pointer font-medium text-selvedge">{t('profile.delete_account')}</summary>
         <div className="mt-4 space-y-3">
-          <p className="text-sm text-stone">Borra tu cuenta y todas tus fotos del servidor.</p>
+          <p className="text-sm text-stone">{t('profile.delete_account_note')}</p>
           <input
             className="field"
             type="password"
             autoComplete="current-password"
-            placeholder="Tu contraseña"
-            aria-label="Contraseña para confirmar"
+            placeholder={t('profile.your_password')}
+            aria-label={t('profile.password_confirm')}
             value={delPw}
             onChange={(e) => setDelPw(e.target.value)}
           />
           <Button variant="danger" size="sm" onClick={deleteAccount} loading={busy === 'delete'} disabled={!delPw}>
-            Eliminar mi cuenta
+            {t('profile.delete_account_button')}
           </Button>
         </div>
       </details>
@@ -252,6 +263,7 @@ function AccountSection() {
 }
 
 function BiometricSection() {
+  const { t } = useI18n();
   const { user } = useAuth();
   const toast = useToast();
   const [state, setState] = useState<{ available: boolean; saved: boolean } | null>(null);
@@ -280,7 +292,7 @@ function BiometricSection() {
       await enableBiometricLogin(user.email, password);
       setPassword('');
       setState({ ...state, saved: true });
-      toast(`${biometricName() === 'huella' ? 'Huella activada' : `${biometricName()} activado`}`);
+      toast(t('profile.bio_enabled_toast', { bio: biometricName() }));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -291,35 +303,35 @@ function BiometricSection() {
   const deactivate = async () => {
     await disableBiometricLogin();
     setState({ ...state, saved: false });
-    toast(`${biometricName() === 'huella' ? 'Huella desactivada' : `${biometricName()} desactivado`}`);
+    toast(t('profile.bio_disabled_toast', { bio: biometricName() }));
   };
 
   return (
     <Section
-      title={`Entrar con ${biometricName()}`}
-      hint={`Tu email y tu contraseña se guardan cifrados en este móvil y sólo se abren con ${biometricName() === 'huella' ? 'tu huella' : biometricName()}.`}
+      title={t('profile.bio_title', { bio: biometricName() })}
+      hint={t('profile.bio_hint', { bio_your: biometricYour() })}
     >
       {!state.available ? (
         <p className="text-sm text-stone">
-          Este móvil no tiene {biometricName()} configurado. Actívalo en los ajustes de {Capacitor.getPlatform() === 'ios' ? 'iOS' : 'Android'}.
+          {t('profile.bio_unavailable', { bio: biometricName(), os: Capacitor.getPlatform() === 'ios' ? 'iOS' : 'Android' })}
         </p>
       ) : state.saved ? (
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-2 text-[15px]">
-            <Fingerprint className="size-5" aria-hidden /> Activada en este móvil
+            <Fingerprint className="size-5" aria-hidden /> {t('profile.bio_on')}
           </span>
           <Button variant="danger" size="sm" onClick={deactivate}>
-            Desactivar
+            {t('profile.bio_off')}
           </Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-end gap-3">
           <label className="block min-w-56 flex-1">
-            <span className="label">Tu contraseña</span>
+            <span className="label">{t('profile.your_password')}</span>
             <input className="field" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           <Button variant="solid" icon={<Fingerprint className="size-5" aria-hidden />} onClick={activate} loading={busy} disabled={!password}>
-            Activar {biometricName()}
+            {t('profile.bio_enable', { bio: biometricName() })}
           </Button>
           {error && (
             <div className="w-full">
@@ -328,6 +340,22 @@ function BiometricSection() {
           )}
         </div>
       )}
+    </Section>
+  );
+}
+
+/** Idioma de la app: se aplica al momento y se recuerda en este dispositivo. */
+function LanguageSection() {
+  const { t, lang, setLang } = useI18n();
+  return (
+    <Section title={t('profile.language')} hint={t('profile.language_hint')}>
+      <ChipGroup
+        name={t('profile.language')}
+        options={LANGS}
+        labels={LANG_NAMES}
+        value={[lang]}
+        onChange={(next) => next[0] && setLang(next[0])}
+      />
     </Section>
   );
 }

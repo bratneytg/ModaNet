@@ -10,6 +10,7 @@ import {
   STYLES,
   WEATHERS,
 } from './catalog';
+import { DEFAULT_LANG, LANGS } from './lang';
 
 /** Esquemas de validación de las peticiones. Los usan la API (validación) y la app (formularios). */
 
@@ -101,6 +102,8 @@ export const outfitGenerateSchema = outfitContextSchema.extend({
   photoId: z.uuid().optional(),
   /** Prendas que deben aparecer sí o sí ("crea un outfit con esta camisa"). */
   anchorGarmentIds: z.array(z.uuid()).max(3).optional(),
+  /** Idioma en el que se escriben el título, la descripción y los consejos. */
+  lang: z.enum(LANGS).default(DEFAULT_LANG),
 });
 export type OutfitGenerateInput = z.input<typeof outfitGenerateSchema>;
 

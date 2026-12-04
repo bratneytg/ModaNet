@@ -1,5 +1,6 @@
 import { LoaderCircle } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useI18n } from '../i18n';
 
 /** Piezas básicas de interfaz. Todo lo visual común vive aquí para mantener la coherencia. */
 
@@ -49,11 +50,12 @@ export function Button({
   );
 }
 
-export function Spinner({ label = 'Cargando…', className }: { label?: string; className?: string }) {
+export function Spinner({ label, className }: { label?: string; className?: string }) {
+  const { t } = useI18n();
   return (
     <div role="status" className={cx('flex items-center gap-2 text-stone', className)}>
       <LoaderCircle className="size-5 animate-spin" aria-hidden />
-      <span>{label}</span>
+      <span>{label ?? t('common.loading')}</span>
     </div>
   );
 }

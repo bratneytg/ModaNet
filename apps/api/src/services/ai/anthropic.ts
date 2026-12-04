@@ -30,7 +30,7 @@ export class AnthropicProvider extends ToolCallingProvider {
     });
     const block = message.content.find((b) => b.type === 'tool_use');
     if (!block || block.type !== 'tool_use') {
-      throw new AppError(502, 'ai_bad_output', 'La IA no devolvió una respuesta válida');
+      throw new AppError(502, 'ai_bad_output', 'No hemos recibido una respuesta válida. Inténtalo de nuevo.');
     }
     return block.input;
   }

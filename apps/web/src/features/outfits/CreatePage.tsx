@@ -1,9 +1,6 @@
 import {
-  OCCASION_LABELS,
   OCCASIONS,
-  SEASON_LABELS,
   SEASONS,
-  WEATHER_LABELS,
   WEATHERS,
   type Occasion,
   type Season,
@@ -13,6 +10,7 @@ import { Scissors, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button, ChipGroup, ErrorNote, Notice, PageHeader, Section, Segmented, cx } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import { errorMessage, mediaUrl } from '../../lib/api';
 import { usePhotos } from '../profile/api';
 import { useGarments, useMeta } from '../wardrobe/api';
@@ -29,6 +27,7 @@ function currentSeason(d = new Date()): Season {
 }
 
 export function CreatePage() {
+  const { t, lang, labels } = useI18n();
   const [params, setParams] = useSearchParams();
   const anchors = params.getAll('anchor');
   const { data: garments } = useGarments();
@@ -40,7 +39,7 @@ export function CreatePage() {
   const resultsRef = useRef<HTMLDivElement>(null);
   const working = generate.isPending || isGenerating(job);
   const results = job?.status === 'done' ? job : null;
-  const failed = generate.isError ? errorMessage(generate.error) : job?.status === 'failed' ? job.error : null;
+  const failed = generate.isError ? errorMessage(generate.error) : job?.status === 'failed' ? t('err.couldnt_create') : null;
   const recent = results ? Date.now() - new Date(results.createdAt).getTime() < 10 * 60_000 : false;
 
   const [season, setSeason] = useState<Season[]>([currentSeason()]);
@@ -74,6 +73,7 @@ export function CreatePage() {
         count,
         usePhoto: usePhoto && hasPhoto,
         anchorGarmentIds: anchors.length ? anchors : undefined,
+        lang,
       },
     );
 
@@ -86,25 +86,25 @@ export function CreatePage() {
 
   return (
     <>
-      <PageHeader title="¿Para qué te vistes hoy?" />
+      <PageHeader title={t('create.title')} />
 
       {garments && garments.length === 0 && (
         <div className="mb-6">
-          <Notice action={<Link to="/wardrobe" className="font-semibold underline underline-offset-4">Ir al armario</Link>}>
-            Primero sube unas cuantas prendas: la IA sólo combina ropa que tienes.
+          <Notice action={<Link to="/wardrobe" className="font-semibold underline underline-offset-4">{t('create.go_wardrobe')}</Link>}>
+            {t('create.empty_notice')}
           </Notice>
         </div>
       )}
 
       <div className="max-w-2xl">
         {anchorGarments.length > 0 && (
-          <Section title="Con esta prenda" hint="Aparecerá en todos los outfits.">
+          <Section title={t('create.with_garment')} hint={t('create.with_garment_hint')}>
             <div className="flex flex-wrap gap-3">
               {anchorGarments.map((g) => (
                 <div key={g.id} className="flex items-center gap-2 rounded-full border border-line bg-paper py-1 pl-1 pr-2">
                   <img src={mediaUrl(g.thumbUrl)} alt="" className="size-9 rounded-full object-cover" />
                   <span className="text-sm font-medium">{g.name}</span>
-                  <button onClick={() => removeAnchor(g.id)} aria-label={`Quitar ${g.name}`} className="grid size-7 place-items-center rounded-full hover:bg-chalk">
+                  <button onClick={() => removeAnchor(g.id)} aria-label={t('create.remove', { name: g.name })} className="grid size-7 place-items-center rounded-full hover:bg-chalk">
                     <X className="size-4" />
                   </button>
                 </div>
@@ -113,23 +113,23 @@ export function CreatePage() {
           </Section>
         )}
 
-        <Section title="Estación">
-          <ChipGroup name="Estación" options={SEASONS} labels={SEASON_LABELS} value={season} onChange={setSeason} />
+        <Section title={t('create.season')}>
+          <ChipGroup name={t('create.season')} options={SEASONS} labels={labels.season} value={season} onChange={setSeason} />
         </Section>
 
-        <Section title="Tiempo que hace" hint="Puedes marcar hasta tres.">
-          <ChipGroup name="Tiempo" multiple max={3} options={WEATHERS} labels={WEATHER_LABELS} value={weathers} onChange={setWeathers} />
+        <Section title={t('create.weather')} hint={t('create.weather_hint')}>
+          <ChipGroup name={t('create.weather_label')} multiple max={3} options={WEATHERS} labels={labels.weather} value={weathers} onChange={setWeathers} />
         </Section>
 
-        <Section title="Ocasión">
-          <ChipGroup name="Ocasión" options={OCCASIONS} labels={OCCASION_LABELS} value={occasion} onChange={setOccasion} />
+        <Section title={t('create.occasion')}>
+          <ChipGroup name={t('create.occasion')} options={OCCASIONS} labels={labels.occasion} value={occasion} onChange={setOccasion} />
         </Section>
 
-        <Section title="Cuéntale algo más" hint={realAi ? undefined : 'Sin IA conectada, este texto se guarda pero no cambia la combinación.'}>
+        <Section title={t('create.more')} hint={realAi ? undefined : t('create.more_hint')}>
           <textarea
             className="field min-h-24"
             maxLength={500}
-            placeholder="Boda en el campo por la tarde. Quiero ir cómodo pero arreglado, nada de corbata."
+            placeholder={t('create.more_placeholder')}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
@@ -137,21 +137,21 @@ export function CreatePage() {
 
         <div className="mb-8 grid gap-6 sm:grid-cols-2">
           <div>
-            <h2 className="mb-3 text-lg font-semibold">Cuántos outfits</h2>
-            <Segmented name="Cuántos outfits" values={[1, 2, 3, 4]} value={count} onChange={(v) => setCount(v ?? count)} />
+            <h2 className="mb-3 text-lg font-semibold">{t('create.how_many')}</h2>
+            <Segmented name={t('create.how_many')} values={[1, 2, 3, 4]} value={count} onChange={(v) => setCount(v ?? count)} />
           </div>
           {realAi && (
             <div>
-              <h2 className="mb-3 text-lg font-semibold">Adaptarlo a ti</h2>
+              <h2 className="mb-3 text-lg font-semibold">{t('create.fit_you')}</h2>
               {hasPhoto ? (
                 <label className="flex cursor-pointer items-center gap-3">
                   <input type="checkbox" className="size-5 accent-denim" checked={usePhoto} onChange={(e) => setUsePhoto(e.target.checked)} />
-                  <span className="text-[15px]">Usar mi foto principal</span>
+                  <span className="text-[15px]">{t('create.use_photo')}</span>
                 </label>
               ) : (
                 <p className="text-sm text-stone">
-                  <Link to="/profile" className="font-medium text-denim underline underline-offset-4">Añade una foto tuya</Link> y
-                  la IA tendrá en cuenta tus colores y tu estilo.
+                  <Link to="/profile" className="font-medium text-denim underline underline-offset-4">{t('create.add_photo')}</Link>
+                  {t('create.add_photo_rest')}
                 </p>
               )}
             </div>
@@ -173,11 +173,11 @@ export function CreatePage() {
           disabled={!garments?.length || working}
           onClick={submit}
         >
-          {working ? 'Combinando tu armario…' : count === 1 ? 'Crear outfit' : 'Crear outfits'}
+          {working ? t('create.working') : t('create.submit', { n: count })}
         </Button>
         {working && (
           <p className="mt-3 max-w-md text-sm text-stone" role="status">
-            La IA está trabajando en el servidor. Puedes salir de la app o cambiar de pantalla: al volver tendrás tus outfits.
+            {t('create.working_note')}
           </p>
         )}
       </div>
@@ -185,11 +185,7 @@ export function CreatePage() {
       {results && (
         <div ref={resultsRef} className="scroll-mt-4 pt-10">
           <h2 className="mb-4 text-2xl font-bold">
-            {!recent
-              ? 'Tus últimos outfits'
-              : results.outfits.length === 1
-                ? 'Tu outfit'
-                : `${results.outfits.length} outfits para ti`}
+            {!recent ? t('create.latest') : t('create.result', { n: results.outfits.length })}
           </h2>
           {results.warnings.length > 0 && (
             <ul className="mb-5 space-y-2">

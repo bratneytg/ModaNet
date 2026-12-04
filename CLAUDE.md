@@ -1,6 +1,6 @@
 # ModaNet
 
-Monorepo npm workspaces: `apps/api` (Fastify + Drizzle + Postgres/PGlite + Claude), `apps/web` (React 19 + Vite + Tailwind 4 + Capacitor 8 para Android), `packages/shared` (catálogos, zod, tipos). Interfaz y textos en español (tuteo).
+Monorepo npm workspaces: `apps/api` (Fastify + Drizzle + Postgres/PGlite + Claude), `apps/web` (React 19 + Vite + Tailwind 4 + Capacitor 8 para Android), `packages/shared` (catálogos, zod, tipos). Interfaz y textos en español (tuteo), también disponible en inglés e italiano (Ajustes → Idioma). Los textos de ayuda son coloquiales y no mencionan la IA ni detalles técnicos.
 
 ## Comandos
 - `npm run dev` — API (:3000) + web (:5173, proxy a /api y /media)
@@ -10,7 +10,8 @@ Monorepo npm workspaces: `apps/api` (Fastify + Drizzle + Postgres/PGlite + Claud
 
 ## Convenciones
 - Funcionalidad nueva = módulo en `apps/api/src/modules/<nombre>` registrado en `modules/index.ts` + carpeta en `apps/web/src/features/<nombre>` + ruta lazy en `app/App.tsx`. Ver `docs/ARQUITECTURA.md`.
-- Validación y tipos compartidos siempre en `packages/shared`; enums con clave en inglés y etiqueta en `labels.es.ts`.
+- Validación y tipos compartidos siempre en `packages/shared`; enums con clave en inglés y etiqueta en `labels.es.ts` (más `labels.en.ts` y `labels.it.ts`; `labelsFor(lang)`).
+- Idiomas: textos de la web en `apps/web/src/i18n` (`es.ts` es el original; `en.ts` e `it.ts` deben tener las mismas claves o TypeScript falla). En los componentes `const { t, labels } = useI18n()`, nunca texto suelto. La web envía `Accept-Language` y `lang` al crear outfits para que el servidor escriba en ese idioma; los errores se traducen por su `code` (`err.<code>`).
 - Toda consulta filtra por `userId`. Errores con `AppError(status, code, mensaje en español)`.
 - IA detrás de `AIProvider` (Claude, compatible-OpenAI, reglas); se lee siempre `ctx.ai` al usarla porque el panel la cambia en caliente. La salida del modelo se sanea siempre (`normalize.ts`, `sanitize.ts`).
 - Panel de control en `apps/api/src/panel` (puerto `PANEL_PORT`, contraseña `PANEL_PASSWORD`). Ajustes en `services/settings.ts`.

@@ -1,6 +1,7 @@
 import type {
   ColorName,
   GarmentCategory,
+  Lang,
   Occasion,
   OutfitContext,
   OutfitRole,
@@ -40,6 +41,8 @@ export interface OutfitGenerationRequest {
   anchorIds: string[];
   profile: UserProfile;
   userName: string;
+  /** Idioma en el que se escribe el texto de los outfits (español si no se indica). */
+  lang?: Lang;
   /** Foto personal (JPEG) para adaptar colores y siluetas a la persona. */
   personalPhoto?: Buffer;
 }
@@ -66,6 +69,11 @@ export interface OutfitGenerationResult {
 export interface AIProvider {
   readonly name: string;
   readonly usesRealAi: boolean;
-  analyzeGarment(input: { image: Buffer; dominant?: { r: number; g: number; b: number } }): Promise<GarmentAnalysis>;
+  analyzeGarment(input: {
+    image: Buffer;
+    dominant?: { r: number; g: number; b: number };
+    /** Idioma de la ficha (español si no se indica). */
+    lang?: Lang;
+  }): Promise<GarmentAnalysis>;
   generateOutfits(req: OutfitGenerationRequest): Promise<OutfitGenerationResult>;
 }

@@ -6,6 +6,7 @@ import { Button, Spinner } from '../components/ui';
 import { AuthPage } from '../features/auth/AuthPage';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 import { WardrobePage } from '../features/wardrobe/WardrobePage';
+import { useI18n } from '../i18n';
 import { ApiError } from '../lib/api';
 import { Layout } from './Layout';
 
@@ -27,6 +28,7 @@ const queryClient = new QueryClient({
 
 function RequireAuth() {
   const { status, retry } = useAuth();
+  const { t } = useI18n();
   if (status === 'loading') {
     return (
       <div className="grid min-h-dvh place-items-center">
@@ -37,10 +39,10 @@ function RequireAuth() {
   if (status === 'offline') {
     return (
       <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-6">
-        <h1 className="text-2xl font-bold">Sin conexión con el servidor</h1>
-        <p className="text-stone">Comprueba que tienes internet y que el servidor de ModaNet está encendido.</p>
+        <h1 className="text-2xl font-bold">{t('offline.title')}</h1>
+        <p className="text-stone">{t('offline.body')}</p>
         <Button variant="solid" onClick={retry}>
-          Reintentar
+          {t('common.retry')}
         </Button>
       </div>
     );

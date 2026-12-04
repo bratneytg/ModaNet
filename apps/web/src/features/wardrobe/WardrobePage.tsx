@@ -1,9 +1,10 @@
-import { CATEGORY_LABELS, GARMENT_CATEGORIES, type GarmentCategory } from '@modanet/shared';
+import { GARMENT_CATEGORIES, type GarmentCategory } from '@modanet/shared';
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { PhotoPicker } from '../../components/PhotoPicker';
 import { useToast } from '../../components/Toast';
 import { ErrorNote, Notice, PageHeader, Spinner, cx } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import { errorMessage } from '../../lib/api';
 import { useGarments, useMeta, useUploadGarments } from './api';
 import { GarmentTile } from './GarmentTile';
@@ -12,6 +13,7 @@ import { WardrobeHero } from './WardrobeHero';
 type Filter = GarmentCategory | 'all' | 'favorites';
 
 export function WardrobePage() {
+  const { t, labels } = useI18n();
   const { data: garments, isLoading, error } = useGarments();
   const { data: meta } = useMeta();
   const upload = useUploadGarments();
@@ -39,32 +41,30 @@ export function WardrobePage() {
     upload.mutate(files, {
       onSuccess: (r) => {
         const n = r.garments.length;
-        toast(n === 1 ? 'Prenda añadida' : `${n} prendas añadidas`);
-        if (r.rejected.length) toast(`No se pudieron leer: ${r.rejected.join(', ')}`);
+        toast(t('wardrobe.added', { n }));
+        if (r.rejected.length) toast(t('wardrobe.unreadable', { files: r.rejected.join(', ') }));
       },
     });
 
   const uncategorized = counts.get('other') ?? 0;
   const filters: { key: Filter; label: string }[] = [
-    { key: 'all', label: `Todo${garments ? ` ${garments.length}` : ''}` },
-    { key: 'favorites', label: 'Favoritas' },
-    ...GARMENT_CATEGORIES.filter((c) => counts.get(c)).map((c) => ({ key: c, label: `${CATEGORY_LABELS[c]} ${counts.get(c)}` })),
+    { key: 'all', label: `${t('wardrobe.all')}${garments ? ` ${garments.length}` : ''}` },
+    { key: 'favorites', label: t('wardrobe.favorites') },
+    ...GARMENT_CATEGORIES.filter((c) => counts.get(c)).map((c) => ({ key: c, label: `${labels.category[c]} ${counts.get(c)}` })),
   ];
 
   return (
     <>
-      <PageHeader title="Tu armario">
+      <PageHeader title={t('wardrobe.title')}>
         <PhotoPicker onFiles={onFiles} busy={upload.isPending} />
       </PageHeader>
 
       {upload.isError && <ErrorNote>{errorMessage(upload.error)}</ErrorNote>}
-      {upload.isPending && <Spinner label="Subiendo fotos…" className="mb-4" />}
+      {upload.isPending && <Spinner label={t('wardrobe.uploading')} className="mb-4" />}
 
       {meta && !meta.ai.usesRealAi && uncategorized > 0 && (
         <div className="mb-5">
-          <Notice>
-            El servidor no tiene IA conectada: abre cada prenda y elige su categoría para que entre en los outfits.
-          </Notice>
+          <Notice>{t('wardrobe.uncategorized_notice')}</Notice>
         </div>
       )}
 
@@ -93,17 +93,17 @@ export function WardrobePage() {
             ))}
           </div>
           <label className="relative mb-5 block max-w-sm">
-            <span className="sr-only">Buscar en tu armario</span>
+            <span className="sr-only">{t('wardrobe.search_label')}</span>
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-stone" aria-hidden />
             <input
               className="field py-2.5 pl-9"
-              placeholder="Buscar: vaqueros, lino, Zara…"
+              placeholder={t('wardrobe.search_placeholder')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
           {visible.length === 0 ? (
-            <p className="text-stone">Nada coincide con este filtro.</p>
+            <p className="text-stone">{t('wardrobe.no_match')}</p>
           ) : (
             <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {visible.map((g, i) => (

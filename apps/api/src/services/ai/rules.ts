@@ -1,18 +1,19 @@
 import {
   ACCESSORY_CATEGORIES,
-  COLOR_LABELS,
+  DEFAULT_LANG,
   NEUTRAL_COLORS,
-  OCCASION_LABELS,
+  labelsFor,
   roleForCategory,
   type ColorName,
   type GarmentCategory,
+  type Lang,
   type Occasion,
   type OutfitContext,
-  type Season,
   type Weather,
 } from '@modanet/shared';
 import { AppError } from '../../lib/errors';
 import { nearestColorName } from './colors';
+import { RULE_TEXT } from './rules-text';
 import type {
   AIProvider,
   GarmentAnalysis,
@@ -108,6 +109,8 @@ function rng(seed: number) {
 
 export function buildRuleOutfits(req: OutfitGenerationRequest, seed = Date.now()): OutfitGenerationResult {
   const ctx = req.context;
+  const lang = req.lang ?? DEFAULT_LANG;
+  const text = RULE_TEXT[lang];
   const random = rng(seed);
   const warmth = targetWarmth(ctx);
   const formality = ctx.occasion ? OCCASION_FORMALITY[ctx.occasion] : null;
@@ -138,15 +141,11 @@ export function buildRuleOutfits(req: OutfitGenerationRequest, seed = Date.now()
   const anchors = req.wardrobe.filter((g) => req.anchorIds.includes(g.id));
 
   if (!onePieces.length && (!tops.length || !bottoms.length)) {
-    throw new AppError(
-      422,
-      'not_enough_garments',
-      'Para crear outfits necesitas al menos una parte de arriba y una de abajo (o un vestido/mono) con su categoría asignada.',
-    );
+    throw new AppError(422, 'not_enough_garments', text.notEnough);
   }
-  if (!footwear.length) warnings.push('Añade calzado a tu armario para tener outfits completos.');
+  if (!footwear.length) warnings.push(text.noShoes);
   const wantsCoat = needsOuterwear(ctx);
-  if (wantsCoat && !outerwear.length) warnings.push('Para este clima vendría bien un abrigo o chaqueta, y no hay ninguno en tu armario.');
+  if (wantsCoat && !outerwear.length) warnings.push(text.noCoat);
 
   const best = (pool: WardrobeItem[], extra: (g: WardrobeItem) => number = () => 0) => {
     let winner: WardrobeItem | undefined;
@@ -210,29 +209,24 @@ export function buildRuleOutfits(req: OutfitGenerationRequest, seed = Date.now()
     chosen.push(...extras);
 
     for (const g of chosen) usage.set(g.id, (usage.get(g.id) ?? 0) + 1);
-    outfits.push(describe(chosen, ctx, i));
+    outfits.push(describe(chosen, ctx, i, lang));
   }
 
   return { outfits: dedupe(outfits), warnings, source: 'rules', generator: 'rules-v1' };
 }
 
-const SEASON_WITH_ARTICLE: Record<Season, string> = {
-  spring: 'la primavera',
-  summer: 'el verano',
-  autumn: 'el otoño',
-  winter: 'el invierno',
-};
-
-function describe(items: WardrobeItem[], ctx: OutfitContext, index: number): GeneratedOutfit {
+function describe(items: WardrobeItem[], ctx: OutfitContext, index: number, lang: Lang): GeneratedOutfit {
+  const text = RULE_TEXT[lang];
+  const labels = labelsFor(lang);
   const colors = [...new Set(items.flatMap((g) => g.colors.slice(0, 1)))].slice(0, 2);
-  const colorText = colors.map((c) => COLOR_LABELS[c].toLowerCase()).join(' y ');
-  const occasion = ctx.occasion ? OCCASION_LABELS[ctx.occasion] : null;
-  const title = colorText ? `${occasion ?? 'Look'} en ${colorText}` : `${occasion ?? 'Look'} ${index + 1}`;
+  const colorText = colors.map((c) => labels.color[c].toLowerCase()).join(` ${text.and} `);
+  const occasion = ctx.occasion ? labels.occasion[ctx.occasion] : null;
+  const title = colorText ? text.titleWithColors(occasion ?? text.look, colorText) : `${occasion ?? text.look} ${index + 1}`;
   const names = items.map((g) => g.name.toLowerCase());
   const description =
-    `${capitalize(joinEs(names))}.` +
-    (ctx.season ? ` Pensado para ${SEASON_WITH_ARTICLE[ctx.season]}.` : '') +
-    (colors.length ? ` La base ${colorText} mantiene el conjunto equilibrado.` : '');
+    `${capitalize(joinList(names, text.and))}.` +
+    (ctx.season ? ` ${text.forSeason(text.season[ctx.season])}` : '') +
+    (colors.length ? ` ${text.baseColors(colorText)}` : '');
   return {
     title,
     description,
@@ -255,17 +249,22 @@ function dedupe(outfits: GeneratedOutfit[]): GeneratedOutfit[] {
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const joinEs = (parts: string[]) =>
-  parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
+const joinList = (parts: string[], and: string) =>
+  parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} ${and} ${parts[parts.length - 1]}`;
 
 export class RulesProvider implements AIProvider {
   readonly name = 'rules';
   readonly usesRealAi = false;
 
-  async analyzeGarment(input: { image: Buffer; dominant?: { r: number; g: number; b: number } }): Promise<GarmentAnalysis> {
+  async analyzeGarment(input: {
+    image: Buffer;
+    dominant?: { r: number; g: number; b: number };
+    lang?: Lang;
+  }): Promise<GarmentAnalysis> {
+    const lang = input.lang ?? DEFAULT_LANG;
     const color = input.dominant ? nearestColorName(input.dominant) : null;
     return {
-      name: color ? `Prenda ${COLOR_LABELS[color].toLowerCase()}` : 'Prenda nueva',
+      name: color ? RULE_TEXT[lang].coloredGarment(labelsFor(lang).color[color].toLowerCase()) : RULE_TEXT[lang].newGarment,
       category: 'other',
       subcategory: null,
       colors: color ? [color] : [],

@@ -1,16 +1,17 @@
-import { OCCASION_LABELS, SEASON_LABELS, WEATHER_LABELS, type OutfitDTO } from '@modanet/shared';
+import type { Labels, OutfitDTO } from '@modanet/shared';
 import { Bookmark, Star, Trash2 } from 'lucide-react';
 import { useToast } from '../../components/Toast';
 import { Button, cx } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import { useDeleteOutfit, useUpdateOutfit } from './api';
 import { FlatLay } from './FlatLay';
 
-function contextLine(o: OutfitDTO) {
+function contextLine(o: OutfitDTO, labels: Labels, and: string) {
   const c = o.context;
   const parts = [
-    c.season && SEASON_LABELS[c.season],
-    c.weathers?.length && c.weathers.map((w) => WEATHER_LABELS[w].toLowerCase()).join(' y '),
-    c.occasion && OCCASION_LABELS[c.occasion].toLowerCase(),
+    c.season && labels.season[c.season],
+    c.weathers?.length && c.weathers.map((w) => labels.weather[w].toLowerCase()).join(` ${and} `),
+    c.occasion && labels.occasion[c.occasion].toLowerCase(),
   ].filter(Boolean) as string[];
   const line = parts.join(', ');
   return line ? line.charAt(0).toUpperCase() + line.slice(1) : null;
@@ -28,10 +29,11 @@ export function OutfitCard({
   /** Para pantallas que guardan el outfit en su propio estado (resultados recién generados). */
   onChange?(o: OutfitDTO): void;
 }) {
+  const { t, labels } = useI18n();
   const update = useUpdateOutfit();
   const remove = useDeleteOutfit();
   const toast = useToast();
-  const ctx = contextLine(outfit);
+  const ctx = contextLine(outfit, labels, t('common.and'));
 
   const toggleSave = () =>
     update.mutate(
@@ -39,7 +41,7 @@ export function OutfitCard({
       {
         onSuccess: (o) => {
           onChange?.(o);
-          toast(o.saved ? 'Look guardado' : 'Quitado de guardados');
+          toast(o.saved ? t('outfit.saved_toast') : t('outfit.unsaved_toast'));
         },
       },
     );
@@ -59,7 +61,7 @@ export function OutfitCard({
         )}
         {outfit.description && <p className="mt-3 max-w-prose">{outfit.description}</p>}
         {outfit.tips && <p className="mt-3 max-w-prose border-l-4 border-tape pl-3 text-[15px]">{outfit.tips}</p>}
-        {outfit.source === 'rules' && <p className="mt-3 text-xs text-stone">Creado con reglas básicas, sin IA.</p>}
+        {outfit.source === 'rules' && <p className="mt-3 text-xs text-stone">{t('outfit.basic')}</p>}
 
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <Button
@@ -70,14 +72,14 @@ export function OutfitCard({
             loading={update.isPending && update.variables?.patch.saved !== undefined}
             aria-pressed={outfit.saved}
           >
-            {outfit.saved ? 'Guardado' : 'Guardar look'}
+            {outfit.saved ? t('outfit.saved') : t('outfit.save')}
           </Button>
           {outfit.saved && (
-            <div role="group" aria-label="Valoración" className="flex">
+            <div role="group" aria-label={t('outfit.rating')} className="flex">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
                   key={n}
-                  aria-label={`Valorar con ${n} de 5`}
+                  aria-label={t('outfit.rate', { n })}
                   aria-pressed={outfit.rating === n}
                   onClick={() =>
                     update.mutate({ id: outfit.id, patch: { rating: outfit.rating === n ? null : n } }, { onSuccess: onChange })
@@ -96,9 +98,9 @@ export function OutfitCard({
               className="ml-auto"
               icon={<Trash2 className="size-4" aria-hidden />}
               loading={remove.isPending}
-              onClick={() => confirm('¿Borrar este outfit?') && remove.mutate(outfit.id, { onSuccess: () => toast('Outfit borrado') })}
+              onClick={() => confirm(t('outfit.confirm_delete')) && remove.mutate(outfit.id, { onSuccess: () => toast(t('outfit.deleted')) })}
             >
-              Borrar
+              {t('outfit.delete')}
             </Button>
           )}
         </div>

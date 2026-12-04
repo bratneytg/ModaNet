@@ -1,4 +1,6 @@
 import type { ApiErrorBody, AuthResponse } from '@modanet/shared';
+import { getLang, hasKey, translate } from '../i18n';
+import { validationMessage } from '../i18n/validation';
 import { DEFAULT_NATIVE_SERVER } from './defaults';
 import { isNative, kv } from './platform';
 
@@ -115,7 +117,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (auth && session && session.accessTokenExpiresAt - Date.now() < 30_000) await refreshSession();
 
   const send = () => {
-    const headers: Record<string, string> = {};
+    // El servidor escribe las fichas de las prendas y los outfits en el idioma de la app.
+    const headers: Record<string, string> = { 'Accept-Language': getLang() };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (auth && session) headers.Authorization = `Bearer ${session.accessToken}`;
     return fetch(`${serverUrl}${path}`, {
@@ -138,9 +141,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     throw new ApiError(
       0,
       'network_error',
-      serverUrl
-        ? `No se puede conectar con el servidor (${serverUrl}). Comprueba la conexión.`
-        : 'No se puede conectar con el servidor. Comprueba la conexión.',
+      serverUrl ? translate('err.network_at', { server: serverUrl }) : translate('err.network'),
     );
   }
 
@@ -149,10 +150,23 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (!res.ok) {
     const err = (data as ApiErrorBody | null)?.error;
     if (res.status === 401 && auth) await saveSession(null);
-    throw new ApiError(res.status, err?.code ?? 'http_error', err?.message ?? `Error ${res.status}`, err?.details);
+    throw new ApiError(res.status, err?.code ?? 'http_error', serverMessage(res.status, err), err?.details);
   }
   return data as T;
 }
 
+/** El mensaje del servidor llega en español: se cambia por el texto del idioma elegido cuando lo conocemos. */
+function serverMessage(status: number, err?: ApiErrorBody['error']): string {
+  const code = err?.code ?? '';
+  if (code === 'validation_error') {
+    const first = Array.isArray(err?.details) ? (err.details[0] as { message?: string } | undefined) : undefined;
+    return validationMessage(first?.message);
+  }
+  const key = `err.${code}`;
+  if (hasKey(key)) return translate(key as Parameters<typeof translate>[0]);
+  if (status >= 500) return translate('err.internal_error');
+  return translate('err.generic');
+}
+
 export const errorMessage = (err: unknown) =>
-  err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Algo ha fallado';
+  err instanceof ApiError ? err.message : err instanceof Error ? err.message : translate('err.generic');

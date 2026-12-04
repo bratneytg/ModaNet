@@ -1,13 +1,16 @@
 import { AppError } from '../../lib/errors';
 import { normalizeGarmentAnalysis } from './normalize';
 import {
-  GARMENT_SYSTEM_PROMPT,
-  OUTFIT_SYSTEM_PROMPT,
   buildOutfitUserPrompt,
+  garmentSystemPrompt,
   garmentTool,
+  garmentToolFor,
+  outfitSystemPrompt,
   outfitTool,
+  outfitToolFor,
 } from './prompts';
 import { sanitizeOutfits } from './sanitize';
+import { DEFAULT_LANG, type Lang } from '@modanet/shared';
 import type { AIProvider, GarmentAnalysis, OutfitGenerationRequest, OutfitGenerationResult } from './types';
 
 export type ToolDefinition = typeof garmentTool | typeof outfitTool;
@@ -46,11 +49,12 @@ export abstract class ToolCallingProvider implements AIProvider {
     return `${this.name}:${this.models.stylist}`;
   }
 
-  async analyzeGarment(input: { image: Buffer }): Promise<GarmentAnalysis> {
+  async analyzeGarment(input: { image: Buffer; lang?: Lang }): Promise<GarmentAnalysis> {
+    const lang = input.lang ?? DEFAULT_LANG;
     const raw = await this.callTool({
       model: this.models.vision,
-      system: GARMENT_SYSTEM_PROMPT,
-      tool: garmentTool,
+      system: garmentSystemPrompt(lang),
+      tool: garmentToolFor(lang),
       maxTokens: 1024,
       content: [
         { type: 'image', data: input.image },
@@ -72,15 +76,15 @@ export abstract class ToolCallingProvider implements AIProvider {
 
     const raw = (await this.callTool({
       model: this.models.stylist,
-      system: OUTFIT_SYSTEM_PROMPT,
-      tool: outfitTool,
+      system: outfitSystemPrompt(req.lang),
+      tool: outfitToolFor(req.lang),
       maxTokens: 4096,
       content,
     })) as { outfits?: unknown; notes?: unknown } | null;
 
     const outfits = sanitizeOutfits(raw?.outfits, req);
     if (!outfits.length) {
-      throw new AppError(502, 'ai_bad_output', 'La IA no propuso ningún outfit válido con tu armario');
+      throw new AppError(502, 'ai_bad_output', 'No hemos conseguido crear outfits con tu armario. Inténtalo de nuevo.');
     }
     const warnings = Array.isArray(raw?.notes)
       ? raw.notes.filter((n): n is string => typeof n === 'string' && n.trim().length > 0).slice(0, 3)

@@ -12,6 +12,7 @@ import {
   STYLES,
   WEATHER_LABELS,
 } from '@modanet/shared';
+import { DEFAULT_LANG, type Lang } from '@modanet/shared';
 import type { OutfitGenerationRequest, WardrobeItem } from './types';
 
 /**
@@ -68,6 +69,28 @@ Reglas:
 7. title: nombre corto con gracia (máximo 5 palabras). description: 2-3 frases explicando por qué funciona. tips: un consejo práctico para llevarlo.
 8. Si se adjunta una foto de la persona, úsala sólo para adaptar colores, siluetas y estilo a cómo es y cómo suele vestir. Habla siempre en positivo y con respeto, sin comentarios sobre el peso o el cuerpo, y sin intentar identificarla.
 9. Escribe en español y tutea al usuario.`;
+
+const LANG_NAME: Record<Lang, string> = { es: 'español', en: 'inglés', it: 'italiano' };
+
+/** Los prompts están escritos en español; sólo cambia el idioma en el que debe responder el modelo. */
+function inLang<T>(value: T, lang: Lang): T {
+  if (lang === DEFAULT_LANG) return value;
+  return JSON.parse(JSON.stringify(value).replaceAll('en español', `en ${LANG_NAME[lang]}`)) as T;
+}
+
+export const garmentSystemPrompt = (lang: Lang = DEFAULT_LANG) => inLang(GARMENT_SYSTEM_PROMPT, lang);
+
+export const outfitSystemPrompt = (lang: Lang = DEFAULT_LANG) =>
+  lang === DEFAULT_LANG
+    ? OUTFIT_SYSTEM_PROMPT
+    : OUTFIT_SYSTEM_PROMPT.replace(
+        'Escribe en español y tutea al usuario.',
+        `Escribe en ${LANG_NAME[lang]}, con un tono cercano y de tú a tú. Los nombres de las prendas pueden estar en español: tradúcelos al hablar de ellas.`,
+      );
+
+export const garmentToolFor = (lang: Lang = DEFAULT_LANG) => inLang(garmentTool, lang);
+
+export const outfitToolFor = (lang: Lang = DEFAULT_LANG) => inLang(outfitTool, lang);
 
 export const outfitTool = {
   name: 'propose_outfits',

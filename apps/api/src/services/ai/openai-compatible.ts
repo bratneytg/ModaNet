@@ -61,7 +61,7 @@ export class OpenAICompatibleProvider extends ToolCallingProvider {
     };
     const message = data.choices?.[0]?.message;
     const args = message?.tool_calls?.[0]?.function?.arguments ?? message?.content;
-    if (!args) throw new AppError(502, 'ai_bad_output', 'La IA no devolvió una respuesta válida');
+    if (!args) throw new AppError(502, 'ai_bad_output', 'No hemos recibido una respuesta válida. Inténtalo de nuevo.');
     return parseJsonLoose(args);
   }
 
@@ -87,6 +87,6 @@ export function parseJsonLoose(text: string): unknown {
   try {
     return JSON.parse(candidate);
   } catch {
-    throw new AppError(502, 'ai_bad_output', 'La IA no devolvió un JSON válido');
+    throw new AppError(502, 'ai_bad_output', 'No hemos recibido una respuesta válida. Inténtalo de nuevo.');
   }
 }

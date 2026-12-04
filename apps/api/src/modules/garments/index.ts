@@ -1,4 +1,4 @@
-import { garmentListQuerySchema, garmentUpdateSchema } from '@modanet/shared';
+import { garmentListQuerySchema, garmentUpdateSchema, parseLang, type Lang } from '@modanet/shared';
 import { z } from 'zod';
 import { parse } from '../../lib/errors';
 import { readImageUploads } from '../../lib/uploads';
@@ -29,7 +29,7 @@ export const garmentsModule: AppModule = {
     // Subida de una o varias fotos: cada foto crea una prenda que la IA cataloga después.
     app.post('/', async (req, reply) => {
       const { files } = await readImageUploads(req, app.ctx.config.MAX_FILES_PER_UPLOAD);
-      const result = await service.createFromUploads(req.userId, files);
+      const result = await service.createFromUploads(req.userId, files, parseLang(req.headers['accept-language']));
       return reply.status(201).send(result);
     });
 
@@ -51,14 +51,14 @@ export const garmentsModule: AppModule = {
 
     app.post('/:id/analyze', async (req) => {
       const { id } = parse(idParams, req.params);
-      return service.requestAnalysis(req.userId, id);
+      return service.requestAnalysis(req.userId, id, parseLang(req.headers['accept-language']));
     });
   },
 
   async setup(ctx) {
     const service = new GarmentService(ctx);
-    ctx.jobs.register<{ garmentId: string; mode: 'initial' | 'reanalyze' }>(ANALYZE_JOB, (p, job) =>
-      service.analyze(p.garmentId, p.mode, job.lastAttempt),
+    ctx.jobs.register<{ garmentId: string; mode: 'initial' | 'reanalyze'; lang?: Lang }>(ANALYZE_JOB, (p, job) =>
+      service.analyze(p.garmentId, p.mode, job.lastAttempt, p.lang),
     );
     await service.resumePending();
   },

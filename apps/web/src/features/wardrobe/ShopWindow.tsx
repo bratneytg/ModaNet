@@ -1,6 +1,7 @@
 import type { GarmentDTO } from '@modanet/shared';
 import { Link } from 'react-router';
 import { cx } from '../../components/ui';
+import { useI18n } from '../../i18n';
 import { mediaUrl } from '../../lib/api';
 
 /**
@@ -55,6 +56,7 @@ export function ShopWindow({
   className?: string;
   children?: React.ReactNode;
 }) {
+  const { t } = useI18n();
   const hanging = garments.filter((g) => g.category !== 'footwear').slice(0, RAIL_SLOTS);
   const floor = garments.filter((g) => g.category === 'footwear').slice(0, FLOOR_SLOTS);
   const extra = garments.length - hanging.length - floor.length;
@@ -85,7 +87,7 @@ export function ShopWindow({
       <div style={{ height: railTop }} className="absolute right-[9%] top-0 w-1 bg-gradient-to-r from-[#8a8a8a] via-[#e8e8e8] to-[#8a8a8a]" aria-hidden />
       <div style={{ top: railTop }} className="shop-chrome absolute inset-x-[6%] h-[7px] rounded shadow-[0_3px_5px_rgba(0,0,0,.2)]" aria-hidden />
 
-      <ul style={{ top: `calc(${railTop} - 14px)` }} className="absolute inset-x-[8%] flex justify-center gap-[3%]" aria-label="Prendas colgadas">
+      <ul style={{ top: `calc(${railTop} - 14px)` }} className="absolute inset-x-[8%] flex justify-center gap-[3%]" aria-label={t('wardrobe.hanging')}>
         {slots.map((g, i) => {
           const dur = 3.4 + ((i * 7) % 5) * 0.35;
           const delay = -((i * 13) % 10) * 0.31;
@@ -112,7 +114,7 @@ export function ShopWindow({
 
       {/* Calzado sobre el suelo */}
       {floor.length > 0 && (
-        <ul className="absolute inset-x-0 bottom-[7%] flex justify-center gap-4" aria-label="Calzado">
+        <ul className="absolute inset-x-0 bottom-[7%] flex justify-center gap-4" aria-label={t('wardrobe.shoes_row')}>
           {floor.map((g, i) => (
             <li key={g.id} className="w-[17%] max-w-24" style={{ animation: `drop-in 500ms ease-out ${300 + i * 90}ms both` }}>
               <div className="aspect-square">

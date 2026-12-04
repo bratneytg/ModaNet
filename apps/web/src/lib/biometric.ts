@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { AccessControl, BiometryType, NativeBiometric } from '@capgo/capacitor-native-biometric';
+import { translate } from '../i18n';
 import { getServerUrl } from './api';
 import { isNative } from './platform';
 
@@ -10,17 +11,22 @@ import { isNative } from './platform';
  */
 const server = () => `modanet:${getServerUrl() || 'local'}`;
 
-let label = Capacitor.getPlatform() === 'ios' ? 'Face ID' : 'huella';
+type Kind = 'fingerprint' | 'face' | 'touch';
+let kind: Kind = Capacitor.getPlatform() === 'ios' ? 'face' : 'fingerprint';
 
-/** Cómo se llama el desbloqueo en este móvil: "huella", "Face ID" o "Touch ID". */
-export const biometricName = () => label;
+/** Cómo se llama el desbloqueo en este móvil, en el idioma de la app: «huella», «Face ID» o «Touch ID». */
+export const biometricName = () =>
+  kind === 'face' ? 'Face ID' : kind === 'touch' ? 'Touch ID' : translate('bio.fingerprint');
+
+/** Igual, para frases como «sólo se abre con tu huella». */
+export const biometricYour = () => (kind === 'fingerprint' ? translate('bio.fingerprint_your') : biometricName());
 
 export async function biometricAvailable(): Promise<boolean> {
   if (!isNative) return false;
   try {
     const r = await NativeBiometric.isAvailable();
-    if (r.biometryType === BiometryType.FACE_ID) label = 'Face ID';
-    else if (r.biometryType === BiometryType.TOUCH_ID) label = 'Touch ID';
+    if (r.biometryType === BiometryType.FACE_ID) kind = 'face';
+    else if (r.biometryType === BiometryType.TOUCH_ID) kind = 'touch';
     return r.isAvailable;
   } catch {
     return false;
@@ -50,9 +56,9 @@ export async function biometricCredentials(): Promise<{ email: string; password:
   try {
     const c = await NativeBiometric.getSecureCredentials({
       server: server(),
-      title: 'Entrar en ModaNet',
-      subtitle: label === 'huella' ? 'Pon el dedo en el sensor' : undefined,
-      negativeButtonText: 'Usar contraseña',
+      title: translate('bio.prompt_title'),
+      subtitle: kind === 'fingerprint' ? translate('bio.fingerprint_hint') : undefined,
+      negativeButtonText: translate('bio.use_password'),
     });
     return { email: c.username, password: c.password };
   } catch {

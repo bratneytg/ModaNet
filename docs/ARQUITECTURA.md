@@ -93,4 +93,4 @@ OpenAI, Gemini, OpenRouter y Ollama ya funcionan con `OpenAICompatibleProvider` 
 
 ## Ideas que encajan en esta base
 
-Calendario de outfits y «qué me pongo hoy» con el tiempo real de tu ciudad, maleta para viajes, estadísticas de uso (prendas que nunca te pones), lista de deseos y «qué me falta», quitar el fondo de las fotos, compartir looks, varios idiomas (las etiquetas ya están separadas en `labels.es.ts`).
+Calendario de outfits y «qué me pongo hoy» con el tiempo real de tu ciudad, maleta para viajes, estadísticas de uso (prendas que nunca te pones), lista de deseos y «qué me falta», quitar el fondo de las fotos, compartir looks, más idiomas (ya hay español, inglés e italiano: para añadir otro, crea `labels.xx.ts` en `packages/shared`, `xx.ts` en `apps/web/src/i18n` y añádelo a `LANGS`).

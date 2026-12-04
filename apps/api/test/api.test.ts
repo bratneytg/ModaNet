@@ -151,6 +151,34 @@ describe('API de ModaNet', () => {
     expect(body.outfits[0]!.context).toMatchObject({ season: 'winter', occasion: 'work' });
   });
 
+  it('escribe los outfits en el idioma pedido y rechaza idiomas desconocidos', async () => {
+    const generate = (lang: string) =>
+      t.app.inject({
+        method: 'POST',
+        url: '/api/outfits/generate',
+        headers: bearer(),
+        payload: { season: 'winter', occasion: 'work', count: 1, lang },
+      });
+    const en = await generate('en');
+    expect(en.statusCode).toBe(200);
+    const english = (en.json() as GenerateOutfitsResponse).outfits[0]!;
+    expect(english.description).toContain('Made for winter');
+    expect(english.title.startsWith('Work')).toBe(true);
+
+    const it_ = await generate('it');
+    expect((it_.json() as GenerateOutfitsResponse).outfits[0]!.description).toContain('Pensato per l’inverno');
+
+    expect((await generate('es')).json<GenerateOutfitsResponse>().outfits[0]!.description).toContain('Pensado para el invierno');
+    expect((await generate('fr')).statusCode).toBe(400);
+  });
+
+  it('el analizador por reglas nombra las prendas en el idioma pedido', async () => {
+    const rules = new RulesProvider();
+    const dominant = { r: 30, g: 46, b: 88 };
+    expect((await rules.analyzeGarment({ image: Buffer.alloc(0), dominant, lang: 'en' })).name).toBe('navy item');
+    expect((await rules.analyzeGarment({ image: Buffer.alloc(0), dominant, lang: 'it' })).name).toBe('Capo blu notte');
+  });
+
   it('respeta la prenda obligatoria y permite guardar el outfit', async () => {
     const coat = garments.find((g) => g.category === 'outerwear')!;
     const res = await t.app.inject({
