@@ -1,5 +1,8 @@
 import type {
+  AdviceContent,
+  AppearanceProfile,
   ColorName,
+  Gender,
   GarmentCategory,
   Lang,
   Occasion,
@@ -43,8 +46,10 @@ export interface OutfitGenerationRequest {
   userName: string;
   /** Idioma en el que se escribe el texto de los outfits (español si no se indica). */
   lang?: Lang;
-  /** Foto personal (JPEG) para adaptar colores y siluetas a la persona. */
+  /** Foto personal (JPEG) para adaptar colores y siluetas a la persona (solo si aún no hay modelo de apariencia). */
   personalPhoto?: Buffer;
+  /** Cómo es la persona, ya analizado una vez: sustituye a mandar la foto en cada petición. */
+  appearance?: AppearanceProfile | null;
 }
 
 export interface GeneratedOutfit {
@@ -59,6 +64,15 @@ export interface OutfitGenerationResult {
   warnings: string[];
   source: 'ai' | 'rules';
   generator: string;
+}
+
+export interface AdviceRequest {
+  lang: Lang;
+  userName: string;
+  profile: UserProfile;
+  appearance: AppearanceProfile | null;
+  /** Resumen del armario para aconsejar qué comprar: nada de fotos. */
+  wardrobe: { total: number; categories: Record<string, number>; colors: string[]; styles: string[] };
 }
 
 /**
@@ -76,4 +90,8 @@ export interface AIProvider {
     lang?: Lang;
   }): Promise<GarmentAnalysis>;
   generateOutfits(req: OutfitGenerationRequest): Promise<OutfitGenerationResult>;
+  /** Saca de las fotos cómo es la persona (colores, pelo, rostro, complexión). Se hace una vez por cuenta. */
+  analyzeAppearance(input: { images: { id: string; data: Buffer }[]; gender?: Gender | null }): Promise<AppearanceProfile>;
+  /** Consejos de ropa, colores, pelo y estética a partir de los datos de la persona. */
+  advise(req: AdviceRequest): Promise<AdviceContent>;
 }

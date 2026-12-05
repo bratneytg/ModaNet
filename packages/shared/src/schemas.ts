@@ -10,6 +10,7 @@ import {
   STYLES,
   WEATHERS,
 } from './catalog';
+import { GENDERS } from './advisor';
 import { DEFAULT_LANG, LANGS } from './lang';
 
 /** Esquemas de validación de las peticiones. Los usan la API (validación) y la app (formularios). */
@@ -40,6 +41,14 @@ export const userProfileSchema = z.object({
   styleNotes: z.string().trim().max(500).optional(),
   fitNotes: z.string().trim().max(300).optional(),
   preferredStyles: z.array(z.enum(STYLES)).max(STYLES.length).optional(),
+  /** Datos para los consejos de imagen. null = borrar el dato. */
+  heightCm: z.number().int().min(100).max(230).nullable().optional(),
+  weightKg: z.number().int().min(30).max(250).nullable().optional(),
+  age: z.number().int().min(12).max(110).nullable().optional(),
+  gender: z.enum(GENDERS).nullable().optional(),
+  goals: z.string().trim().max(300).optional(),
+  /** Vestirte con cada outfit nuevo automáticamente (cuesta una imagen por outfit). Por defecto sí. */
+  autoTryOn: z.boolean().optional(),
 });
 export type UserProfile = z.infer<typeof userProfileSchema>;
 

@@ -36,6 +36,13 @@
       "when": 1796358465346,
       "tag": "0004_tryon",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796433307052,
+      "tag": "0005_advisor",
+      "breakpoints": true
     }
   ]
 }

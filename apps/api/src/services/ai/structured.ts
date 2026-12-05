@@ -1,6 +1,12 @@
+import { adviceSchema, appearanceSchema, type AdviceContent, type AppearanceProfile, type Gender } from '@modanet/shared';
 import { AppError } from '../../lib/errors';
 import { normalizeGarmentAnalysis } from './normalize';
 import {
+  adviceSystemPrompt,
+  adviceTool,
+  APPEARANCE_SYSTEM_PROMPT,
+  appearanceTool,
+  buildAdviceUserPrompt,
   buildOutfitUserPrompt,
   garmentSystemPrompt,
   garmentTool,
@@ -11,9 +17,13 @@ import {
 } from './prompts';
 import { sanitizeOutfits } from './sanitize';
 import { DEFAULT_LANG, type Lang } from '@modanet/shared';
-import type { AIProvider, GarmentAnalysis, OutfitGenerationRequest, OutfitGenerationResult } from './types';
+import type { AdviceRequest, AIProvider, GarmentAnalysis, OutfitGenerationRequest, OutfitGenerationResult } from './types';
 
-export type ToolDefinition = typeof garmentTool | typeof outfitTool;
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  input_schema: { type: 'object'; properties: Record<string, unknown>; required?: string[] };
+}
 
 export type ContentPart = { type: 'text'; text: string } | { type: 'image'; data: Buffer };
 
@@ -66,7 +76,8 @@ export abstract class ToolCallingProvider implements AIProvider {
 
   async generateOutfits(req: OutfitGenerationRequest): Promise<OutfitGenerationResult> {
     const content: ContentPart[] = [];
-    if (req.personalPhoto) {
+    // Con el modelo de apariencia ya no hace falta mandar la foto en cada petición (ahorra coste).
+    if (req.personalPhoto && !req.appearance) {
       content.push(
         { type: 'image', data: req.personalPhoto },
         { type: 'text', text: 'Esta es una foto mía, para que adaptes los outfits a mí.' },
@@ -90,5 +101,39 @@ export abstract class ToolCallingProvider implements AIProvider {
       ? raw.notes.filter((n): n is string => typeof n === 'string' && n.trim().length > 0).slice(0, 3)
       : [];
     return { outfits, warnings, source: 'ai', generator: this.description };
+  }
+
+  async analyzeAppearance(input: { images: { id: string; data: Buffer }[]; gender?: Gender | null }): Promise<AppearanceProfile> {
+    const content: ContentPart[] = input.images.flatMap((img): ContentPart[] => [
+      { type: 'text', text: `Photo id: ${img.id}` },
+      { type: 'image', data: img.data },
+    ]);
+    const hint = input.gender && input.gender !== 'neutral' ? `Hint from the user: gender ${input.gender === 'female' ? 'female (woman)' : 'male (man)'}.` : '';
+    content.push({ type: 'text', text: `Describe this person and call save_appearance. ${hint}`.trim() });
+    const raw = await this.callTool({
+      model: this.models.vision,
+      system: APPEARANCE_SYSTEM_PROMPT,
+      tool: appearanceTool,
+      maxTokens: 1024,
+      content,
+    });
+    const data = appearanceSchema.parse(raw ?? {});
+    const ids = new Set(input.images.map((i) => i.id));
+    return { ...data, bestPhotoId: data.bestPhotoId && ids.has(data.bestPhotoId) ? data.bestPhotoId : null };
+  }
+
+  async advise(req: AdviceRequest): Promise<AdviceContent> {
+    const raw = await this.callTool({
+      model: this.models.stylist,
+      system: adviceSystemPrompt(req.lang),
+      tool: adviceTool,
+      maxTokens: 4096,
+      content: [{ type: 'text', text: buildAdviceUserPrompt(req) }],
+    });
+    const data = adviceSchema.parse(raw ?? {});
+    if (!data.clothing.length && !data.hair.length && !data.colors.best.length) {
+      throw new AppError(502, 'ai_bad_output', 'No hemos podido preparar los consejos. Inténtalo de nuevo.');
+    }
+    return data;
   }
 }

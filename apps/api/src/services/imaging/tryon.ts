@@ -19,6 +19,8 @@ export interface TryOnRequest {
   person: Buffer;
   /** Otras fotos de la misma persona (JPEG), solo para que el modelo reconozca su cara y su cuerpo. */
   references?: Buffer[];
+  /** Descripción de la persona (modelo de apariencia de la cuenta). */
+  description?: string;
   garments: TryOnGarment[];
 }
 
@@ -71,13 +73,14 @@ const ASPECTS: [string, number][] = [
 export const closestAspect = (width: number, height: number): string =>
   ASPECTS.reduce((best, a) => (Math.abs(Math.log(a[1] / (width / height))) < Math.abs(Math.log(best[1] / (width / height))) ? a : best))[0];
 
-export const tryOnPrompt = (garments: { name: string; details?: string }[], extraPhotos = 0) =>
+export const tryOnPrompt = (garments: { name: string; details?: string }[], extraPhotos = 0, description?: string) =>
   [
     'VIRTUAL TRY-ON PHOTO EDIT.',
     'Image 1 is the BASE PHOTO of a real person. Edit Image 1 so that this exact person is wearing the outfit described below.',
     extraPhotos
       ? `Images 2 to ${1 + extraPhotos} are extra photos of the SAME person: use them only to recognise their face, hair and body. Do not copy their pose, clothes or background.`
       : '',
+    description ? `The person in Image 1: ${description}` : '',
     'IDENTITY (the most important rule): the result must be unmistakably the same person as in Image 1. Keep exactly the same face, facial features, expression, age, skin tone, hairstyle, hair colour, body shape and proportions. Do not beautify, slim, retouch, restyle or turn them into someone else.',
     'KEEP UNCHANGED: pose, camera angle, framing, lighting and background of Image 1. Change only the clothing.',
     'OUTFIT: the reference photos that follow show every garment, in this order:',
@@ -128,11 +131,11 @@ export class GeminiTryOn implements TryOnProvider {
     private readonly baseUrl = 'https://generativelanguage.googleapis.com/v1beta',
   ) {}
 
-  async render({ person, references = [], garments }: TryOnRequest): Promise<Buffer> {
+  async render({ person, references = [], description, garments }: TryOnRequest): Promise<Buffer> {
     const part = (b: Buffer) => ({ inlineData: { mimeType: 'image/jpeg', data: b.toString('base64') } });
     const meta = await sharp(person).metadata();
     const parts: object[] = [
-      { text: tryOnPrompt(garments, references.length) },
+      { text: tryOnPrompt(garments, references.length, description) },
       { text: 'Image 1 — BASE PHOTO of the person (edit this one):' },
       part(person),
       ...references.flatMap((r, i) => [{ text: `Image ${i + 2} — extra photo of the same person (identity reference only):` }, part(r)]),
@@ -181,10 +184,10 @@ export class OpenAITryOn implements TryOnProvider {
     private readonly baseUrl = 'https://api.openai.com/v1',
   ) {}
 
-  async render({ person, references = [], garments }: TryOnRequest): Promise<Buffer> {
+  async render({ person, references = [], description, garments }: TryOnRequest): Promise<Buffer> {
     const form = new FormData();
     form.set('model', this.model);
-    form.set('prompt', tryOnPrompt(garments, references.length));
+    form.set('prompt', tryOnPrompt(garments, references.length, description));
     form.set('size', '1024x1536');
     form.set('quality', 'medium');
     form.set('input_fidelity', 'high');

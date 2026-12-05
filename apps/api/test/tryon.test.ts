@@ -58,6 +58,7 @@ describe('Probador virtual', () => {
     const m = multipart([{ filename: 'yo.jpg', type: 'image/jpeg', data: await solidImage({ r: 200, g: 170, b: 150 }) }]);
     const res = await t.app.inject({ method: 'POST', url: '/api/photos', payload: m.payload, headers: { ...headers, ...m.headers } });
     expect(res.statusCode).toBe(201);
+    await t.ctx.jobs.onIdle(); // análisis de la foto (modelo de apariencia)
   };
 
   it('el servidor dice que el probador está disponible', async () => {
@@ -85,7 +86,8 @@ describe('Probador virtual', () => {
     expect(call.garments.length).toBe(o.items.length);
     expect(call.garments[0]!.name).toBeTruthy();
     expect(call.garments[0]!.details).toBeTruthy();
-    expect(call.references ?? []).toHaveLength(0); // solo hay una foto
+    expect(call.references ?? []).toHaveLength(0); // una sola foto: el resto se resume en texto
+    expect(call.description).toContain('dark brown'); // modelo de apariencia de la cuenta
 
     const img = await t.app.inject({ method: 'GET', url: o.tryOnUrl });
     expect(img.statusCode).toBe(200);

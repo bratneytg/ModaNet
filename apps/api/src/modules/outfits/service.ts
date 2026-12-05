@@ -6,7 +6,7 @@ import {
   type OutfitDTO,
   type OutfitUpdateInput,
 } from '@modanet/shared';
-import { and, asc, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm';
 import sharp from 'sharp';
 import type { z } from 'zod';
 import type { AppContext } from '../../context';
@@ -15,6 +15,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { toAiImage } from '../../lib/images';
 import { buildRuleOutfits, type OutfitGenerationResult, type WardrobeItem } from '../../services/ai';
 import { RULE_TEXT } from '../../services/ai/rules-text';
+import { AdvisorService } from '../advisor/service';
 import { TryOnError } from '../../services/imaging/tryon';
 import { PermanentJobError } from '../../services/jobs/queue';
 import { storageKeys } from '../../services/storage';
@@ -94,8 +95,10 @@ export class OutfitService {
     };
     const wardrobe = prefilterWardrobe(rows.map(toWardrobeItem), context, anchorIds, MAX_WARDROBE_FOR_AI);
 
+    // Con el modelo de apariencia ya analizado no hace falta mandar la foto en cada petición.
+    const appearance = input.usePhoto && ai.usesRealAi ? await new AdvisorService(this.ctx).getAppearance(userId) : null;
     let personalPhoto: Buffer | undefined;
-    if (input.usePhoto && ai.usesRealAi) {
+    if (input.usePhoto && ai.usesRealAi && !appearance) {
       const cond = input.photoId
         ? and(eq(personalPhotos.id, input.photoId), eq(personalPhotos.userId, userId))
         : and(eq(personalPhotos.userId, userId), eq(personalPhotos.isPrimary, true));
@@ -114,6 +117,7 @@ export class OutfitService {
       userName: user.name,
       lang: input.lang,
       personalPhoto,
+      appearance,
     };
 
     let result: OutfitGenerationResult;
@@ -151,16 +155,24 @@ export class OutfitService {
       return ids;
     });
 
-    if (input.usePhoto) await this.queueTryOn(userId, created, input.photoId);
+    // El probador cuesta una imagen por outfit: se puede dejar en manual desde el perfil.
+    if (input.usePhoto && user.profile?.autoTryOn !== false) await this.queueTryOn(userId, created, input.photoId);
     return { outfitIds: created, warnings: result.warnings };
   }
 
-  /** Foto con la que vestir a la persona: la pedida, o la principal, o la más reciente. */
+  /** Foto con la que vestir a la persona: la pedida; si no, la que el análisis eligió como mejor; si no, la principal. */
   private async pickPhoto(userId: string, photoId?: string) {
-    const rows = await this.ctx.db
+    const { db } = this.ctx;
+    const byId = async (id: string) =>
+      (await db.select().from(personalPhotos).where(and(eq(personalPhotos.id, id), eq(personalPhotos.userId, userId))))[0] ?? null;
+    if (photoId) return byId(photoId);
+    const best = (await new AdvisorService(this.ctx).getAppearance(userId))?.bestPhotoId;
+    const chosen = best ? await byId(best) : null;
+    if (chosen) return chosen;
+    const rows = await db
       .select()
       .from(personalPhotos)
-      .where(photoId ? and(eq(personalPhotos.id, photoId), eq(personalPhotos.userId, userId)) : eq(personalPhotos.userId, userId))
+      .where(eq(personalPhotos.userId, userId))
       .orderBy(desc(personalPhotos.isPrimary), desc(personalPhotos.createdAt))
       .limit(1);
     return rows[0] ?? null;
@@ -232,22 +244,11 @@ export class OutfitService {
       ).filter((p): p is { name: string; details: string; image: Buffer } => !!p);
       if (!pieces.length) throw new TryOnError('El outfit no tiene prendas con foto', true);
 
-      // Hasta dos fotos más de la misma persona: ayudan a que el resultado se parezca a ella.
-      const others = await db
-        .select()
-        .from(personalPhotos)
-        .where(and(eq(personalPhotos.userId, outfit.userId), ne(personalPhotos.id, photoId)))
-        .orderBy(desc(personalPhotos.isPrimary), desc(personalPhotos.createdAt))
-        .limit(2);
-      const references = (
-        await Promise.all(others.map(async (o) => (await storage.get(o.imageKey))?.body ?? null))
-      )
-        .filter((b): b is Buffer => !!b)
-        .map((b) => toAiImage(b, 768));
-
+      // Con el modelo de apariencia basta una foto y una descripción: así se envían menos imágenes.
+      const appearance = await new AdvisorService(this.ctx).getAppearance(outfit.userId);
       const rendered = await provider.render({
         person: await toAiImage(photoObj.body, 1280),
-        references: await Promise.all(references),
+        description: appearance?.summary || undefined,
         garments: pieces,
       });
       const webp = await sharp(rendered, { failOn: 'none' })

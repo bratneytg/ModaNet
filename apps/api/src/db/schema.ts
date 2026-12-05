@@ -1,4 +1,7 @@
 import type {
+  AdviceContent,
+  AdvisorStatus,
+  AppearanceProfile,
   AiStatus,
   CutoutStatus,
   TryOnStatus,
@@ -162,6 +165,33 @@ export const settings = pgTable('settings', {
  * Cola de trabajos en segundo plano (análisis de prendas, creación de outfits...).
  * Vive en la base de datos: si el servidor se reinicia, lo pendiente se retoma.
  */
+/** Cómo es la persona, sacado una vez de sus fotos y reutilizado en el probador y el estilista. */
+export const appearanceProfiles = pgTable('appearance_profiles', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  status: text('status').$type<AdvisorStatus>().notNull().default('pending'),
+  data: jsonb('data').$type<AppearanceProfile>(),
+  /** Huella de las fotos con las que se hizo (para saber si han cambiado). */
+  photoSig: text('photo_sig'),
+  error: text('error'),
+  ...timestamps,
+});
+
+/** Último informe de consejos de imagen del usuario. */
+export const advice = pgTable('advice', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  status: text('status').$type<AdvisorStatus>().notNull().default('pending'),
+  lang: text('lang').notNull().default('es'),
+  data: jsonb('data').$type<AdviceContent>(),
+  /** Huella de los datos usados (perfil + apariencia + armario), para avisar si ya están desfasados. */
+  inputSig: text('input_sig'),
+  error: text('error'),
+  ...timestamps,
+});
+
 export const jobs = pgTable(
   'jobs',
   {

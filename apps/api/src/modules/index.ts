@@ -1,3 +1,4 @@
+import { advisorModule } from './advisor';
 import { authModule } from './auth';
 import { garmentsModule } from './garments';
 import { metaModule } from './meta';
@@ -18,4 +19,5 @@ export const modules: AppModule[] = [
   garmentsModule,
   photosModule,
   outfitsModule,
+  advisorModule,
 ];

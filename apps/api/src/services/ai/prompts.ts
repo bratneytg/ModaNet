@@ -13,7 +13,8 @@ import {
   WEATHER_LABELS,
 } from '@modanet/shared';
 import { DEFAULT_LANG, type Lang } from '@modanet/shared';
-import type { OutfitGenerationRequest, WardrobeItem } from './types';
+import type { AdviceRequest, OutfitGenerationRequest, WardrobeItem } from './types';
+import { BUILDS, FACE_SHAPES, FACIAL_HAIRS, HAIR_LENGTHS, HAIR_TYPES, SKIN_TONES, UNDERTONES } from '@modanet/shared';
 
 /**
  * Prompts y esquemas de herramientas para el proveedor con IA.
@@ -164,6 +165,18 @@ export function buildOutfitUserPrompt(req: OutfitGenerationRequest): string {
   }
   if (req.profile.styleNotes) lines.push(`- Notas de estilo: ${req.profile.styleNotes}`);
   if (req.profile.fitNotes) lines.push(`- Notas de tallas/ajuste: ${req.profile.fitNotes}`);
+  const a = req.appearance;
+  if (a) {
+    const traits = [
+      a.skinTone && `tono de piel ${a.skinTone}`,
+      a.undertone && `subtono ${a.undertone}`,
+      a.hairColor && `pelo ${a.hairColor}`,
+      a.eyeColor && `ojos ${a.eyeColor}`,
+      a.build && `complexión ${a.build}`,
+    ].filter(Boolean);
+    if (traits.length) lines.push(`- Cómo es (para elegir colores y siluetas que le favorezcan): ${traits.join(', ')}`);
+  }
+  if (req.profile.heightCm) lines.push(`- Estatura: ${req.profile.heightCm} cm`);
   lines.push('');
   lines.push(`Crea ${req.count} outfit(s) distintos.`);
   if (req.anchorIds.length) lines.push(`Prendas obligatorias en todos los outfits: ${req.anchorIds.join(', ')}`);
@@ -173,4 +186,141 @@ export function buildOutfitUserPrompt(req: OutfitGenerationRequest): string {
   );
   for (const g of req.wardrobe) lines.push(wardrobeLine(g));
   return lines.join('\n');
+}
+
+
+// ─── Apariencia de la persona (se analiza una vez por cuenta) ─────────────────
+
+export const APPEARANCE_SYSTEM_PROMPT = `You are a fashion colour and image consultant. You receive 1 to 4 photos of the SAME person, each preceded by its id.
+Describe only what is visible and useful for choosing clothes, colours, hairstyles and for reproducing the person faithfully in a virtual try-on. Call save_appearance.
+
+Rules:
+- Never identify the person, guess a name, nationality, ethnicity, age or health condition. Describe colouring, hair, face shape and build only.
+- skinTone and undertone refer to the natural skin colouring in good light (ignore tan lines, filters and strong coloured lighting). If unsure use null.
+- build is the general frame (slim, average, athletic, sturdy, full); be neutral and kind; null if not visible.
+- summary: at most 60 words, in English, to guide an image generator to recreate this person: hair colour, length and style, facial hair, glasses, skin tone, build and distinctive visible features (freckles, moles, beard...). Use "person" unless the user hint gives a gender (then "man" or "woman"). No names.
+- bestPhotoId: the id of the photo best suited to dress the person virtually: full body, facing the camera, good even light, one person only. If none shows the full body, pick the clearest one.`;
+
+export const appearanceTool = {
+  name: 'save_appearance',
+  description: 'Guarda cómo es la persona de las fotos.',
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      skinTone: { type: ['string', 'null'], enum: [...SKIN_TONES, null] },
+      undertone: { type: ['string', 'null'], enum: [...UNDERTONES, null] },
+      hairColor: { type: ['string', 'null'], description: 'English, e.g. "dark brown"' },
+      hairType: { type: ['string', 'null'], enum: [...HAIR_TYPES, null] },
+      hairLength: { type: ['string', 'null'], enum: [...HAIR_LENGTHS, null] },
+      eyeColor: { type: ['string', 'null'] },
+      faceShape: { type: ['string', 'null'], enum: [...FACE_SHAPES, null] },
+      build: { type: ['string', 'null'], enum: [...BUILDS, null] },
+      facialHair: { type: ['string', 'null'], enum: [...FACIAL_HAIRS, null] },
+      glasses: { type: 'boolean' },
+      summary: { type: 'string' },
+      bestPhotoId: { type: ['string', 'null'] },
+    },
+    required: ['summary', 'bestPhotoId', 'glasses'],
+  },
+};
+
+// ─── Consejos de imagen ───────────────────────────────────────────────────────
+
+export const ADVICE_SYSTEM_PROMPT = `Eres un asesor de imagen personal: estilista, colorimetría y consejos de peluquería y barbería, todo en uno.
+Recibirás los datos de una persona (rasgos de su apariencia, estatura, peso, edad, género si lo ha dicho, objetivos, estilos que le gustan) y un resumen de su armario. Responde llamando a la herramienta give_advice.
+
+Cómo trabajar:
+- Basa cada consejo en los datos concretos (subtono y tono de piel, color y tipo de pelo, forma de cara, complexión, proporciones por estatura). Si falta algún dato, aconseja con lo que hay y dilo una sola vez en intro.
+- Sé concreto y accionable: nombres de cortes, largos, escotes, cinturas, tejidos, estampados y proporciones, no generalidades. En "why" explica por qué le favorece según sus rasgos.
+- Tono cercano, positivo y respetuoso. Habla de proporciones, ajuste y equilibrio visual; nunca juzgues el cuerpo ni digas que algo "adelgaza", "disimula defectos" ni menciones peso, IMC, dietas o salud. Usa estatura y peso solo para recomendar ajustes y proporciones.
+- No asumas el género: usa el indicado; si es neutro o no consta, ofrece opciones variadas y evita estereotipos.
+- No deduzcas origen, etnia ni edad por la foto; usa la edad solo si la ha dado la persona.
+- colors.best: 5 a 8 colores que le favorecen; colors.avoid: 2 a 5 que le apagan o desequilibran; usa SOLO los valores permitidos. colors.note: 2-3 frases sobre contraste, subtono y qué metales (oro o plata) le sientan mejor.
+- clothing: 4 a 6 consejos de ropa (cortes, largos, ajuste, capas, calzado, estampados).
+- hair: 3 a 5 consejos de pelo (cortes y peinados según forma de cara y tipo de pelo, cuidado, color; barba o vello facial si procede). Aclara que un peluquero puede afinarlo.
+- grooming: 3 a 5 consejos de estética (gafas o monturas, cejas, accesorios y joyería, cuidado básico como protección solar, detalles que suman).
+- wardrobe: 3 a 5 consejos sobre su armario: qué prendas incorporar para completar looks y qué combinaciones aprovechar, usando el resumen. Si el armario está vacío, sugiere básicos.
+- Si la persona dio objetivos (por ejemplo "verme más elegante"), orienta los consejos a ellos.
+- intro: 2 frases cálidas que resumen su paleta y su estilo. Sin avisos legales ni listas largas de cautelas.
+- Escribe en español y tutea al usuario.`;
+
+export const adviceSystemPrompt = (lang: Lang = DEFAULT_LANG) =>
+  lang === DEFAULT_LANG
+    ? ADVICE_SYSTEM_PROMPT
+    : ADVICE_SYSTEM_PROMPT.replace('Escribe en español y tutea al usuario.', `Escribe en ${LANG_NAME[lang]}, con un tono cercano y de tú a tú.`);
+
+const adviceItems = (min: number, max: number) => ({
+  type: 'array',
+  minItems: min,
+  maxItems: max,
+  items: {
+    type: 'object',
+    properties: { title: { type: 'string' }, tip: { type: 'string' }, why: { type: 'string' } },
+    required: ['title', 'tip', 'why'],
+  },
+});
+
+export const adviceTool = {
+  name: 'give_advice',
+  description: 'Entrega los consejos de imagen personalizados.',
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      intro: { type: 'string' },
+      colors: {
+        type: 'object',
+        properties: {
+          best: { type: 'array', items: { type: 'string', enum: [...COLOR_NAMES] }, maxItems: 8 },
+          avoid: { type: 'array', items: { type: 'string', enum: [...COLOR_NAMES] }, maxItems: 6 },
+          note: { type: 'string' },
+        },
+        required: ['best', 'avoid', 'note'],
+      },
+      clothing: adviceItems(3, 6),
+      hair: adviceItems(2, 5),
+      grooming: adviceItems(2, 5),
+      wardrobe: adviceItems(2, 5),
+    },
+    required: ['intro', 'colors', 'clothing', 'hair', 'grooming', 'wardrobe'],
+  },
+};
+
+export function buildAdviceUserPrompt(req: AdviceRequest): string {
+  const p = req.profile;
+  const a = req.appearance;
+  const L: string[] = [`Nombre: ${req.userName}`, 'Datos de la persona:'];
+  if (p.gender) L.push(`- Género indicado: ${p.gender === 'neutral' ? 'neutro / prefiere no decirlo' : p.gender === 'female' ? 'femenino' : 'masculino'}`);
+  if (p.age) L.push(`- Edad: ${p.age} años`);
+  if (p.heightCm) L.push(`- Estatura: ${p.heightCm} cm`);
+  if (p.weightKg) L.push(`- Peso: ${p.weightKg} kg (solo para ajustar proporciones; no lo menciones)`);
+  if (p.goals) L.push(`- Lo que quiere conseguir: "${p.goals}"`);
+  if (p.preferredStyles?.length) L.push(`- Estilos que le gustan: ${list(p.preferredStyles, STYLE_LABELS)}`);
+  if (p.styleNotes) L.push(`- Notas de estilo: ${p.styleNotes}`);
+  if (p.fitNotes) L.push(`- Tallas/ajuste: ${p.fitNotes}`);
+  if (a) {
+    L.push('Apariencia (vista en sus fotos):');
+    const rows: [string, string | null | boolean][] = [
+      ['tono de piel', a.skinTone],
+      ['subtono', a.undertone],
+      ['color de pelo', a.hairColor],
+      ['tipo de pelo', a.hairType],
+      ['largo de pelo', a.hairLength],
+      ['color de ojos', a.eyeColor],
+      ['forma de cara', a.faceShape],
+      ['complexión', a.build],
+      ['vello facial', a.facialHair],
+      ['gafas', a.glasses ? 'sí' : null],
+    ];
+    for (const [k, v] of rows) if (v) L.push(`- ${k}: ${v}`);
+  } else {
+    L.push('No hay fotos analizadas: aconseja solo con los datos anteriores.');
+  }
+  const w = req.wardrobe;
+  L.push(`Armario: ${w.total} prendas.`);
+  if (w.total) {
+    L.push(`- Por categoría: ${Object.entries(w.categories).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    if (w.colors.length) L.push(`- Colores más frecuentes: ${w.colors.join(', ')}`);
+    if (w.styles.length) L.push(`- Estilos más frecuentes: ${w.styles.join(', ')}`);
+  }
+  return L.join('\n');
 }

@@ -90,4 +90,12 @@ export const LABELS_EN: Labels = {
     footwear: 'Shoes',
     accessory: 'Extra',
   },
+  gender: { female: 'Female', male: 'Male', neutral: 'Neutral / prefer not to say' },
+  skinTone: { very_fair: 'Very fair', fair: 'Fair', light: 'Light', medium: 'Medium', olive: 'Olive', tan: 'Tan', brown: 'Brown', deep: 'Deep' },
+  undertone: { warm: 'Warm', cool: 'Cool', neutral: 'Neutral' },
+  hairType: { straight: 'Straight', wavy: 'Wavy', curly: 'Curly', coily: 'Coily' },
+  hairLength: { bald: 'Shaved / bald', buzz: 'Very short', short: 'Short', medium: 'Medium', long: 'Long' },
+  faceShape: { oval: 'Oval', round: 'Round', square: 'Square', heart: 'Heart', oblong: 'Oblong', diamond: 'Diamond' },
+  build: { slim: 'Slim', average: 'Average', athletic: 'Athletic', sturdy: 'Sturdy', full: 'Full' },
+  facialHair: { none: 'Clean-shaven', stubble: 'Stubble', mustache: 'Moustache', beard: 'Beard' },
 };

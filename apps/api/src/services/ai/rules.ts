@@ -256,6 +256,14 @@ export class RulesProvider implements AIProvider {
   readonly name = 'rules';
   readonly usesRealAi = false;
 
+  async analyzeAppearance(): Promise<never> {
+    throw new AppError(409, 'ai_required', 'Esta función necesita que el servidor tenga la IA activada.');
+  }
+
+  async advise(): Promise<never> {
+    throw new AppError(409, 'ai_required', 'Esta función necesita que el servidor tenga la IA activada.');
+  }
+
   async analyzeGarment(input: {
     image: Buffer;
     dominant?: { r: number; g: number; b: number };

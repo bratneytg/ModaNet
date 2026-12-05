@@ -69,11 +69,21 @@ export class JobQueue {
     this.kick();
   }
 
-  async enqueue<T>(name: string, payload: T, opts: { maxAttempts?: number; userId?: string } = {}): Promise<string> {
+  async enqueue<T>(
+    name: string,
+    payload: T,
+    opts: { maxAttempts?: number; userId?: string; delayMs?: number } = {},
+  ): Promise<string> {
     if (!this.handlers.has(name)) throw new Error(`No hay handler para el trabajo "${name}"`);
     const [row] = await this.db
       .insert(jobs)
-      .values({ name, payload, userId: opts.userId ?? null, maxAttempts: opts.maxAttempts ?? 3 })
+      .values({
+        name,
+        payload,
+        userId: opts.userId ?? null,
+        maxAttempts: opts.maxAttempts ?? 3,
+        ...(opts.delayMs ? { runAt: new Date(Date.now() + opts.delayMs) } : {}),
+      })
       .returning({ id: jobs.id });
     this.kick();
     return row!.id;

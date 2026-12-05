@@ -24,6 +24,10 @@ export class FakeAI implements AIProvider {
   readonly name = 'fake';
   readonly usesRealAi = true;
   analyzeCalls = 0;
+  appearanceCalls = 0;
+  adviceCalls = 0;
+  lastAdviceRequest: Parameters<AIProvider['advise']>[0] | null = null;
+  lastOutfitRequest: Parameters<AIProvider['generateOutfits']>[0] | null = null;
 
   async analyzeGarment(input: { image: Buffer; dominant?: { r: number; g: number; b: number } }): Promise<GarmentAnalysis> {
     this.analyzeCalls++;
@@ -45,7 +49,40 @@ export class FakeAI implements AIProvider {
     };
   }
 
+  async analyzeAppearance(input: Parameters<AIProvider['analyzeAppearance']>[0]) {
+    this.appearanceCalls++;
+    return {
+      skinTone: 'medium' as const,
+      undertone: 'warm' as const,
+      hairColor: 'dark brown',
+      hairType: 'wavy' as const,
+      hairLength: 'short' as const,
+      eyeColor: 'brown',
+      faceShape: 'oval' as const,
+      build: 'average' as const,
+      facialHair: 'none' as const,
+      glasses: false,
+      summary: 'A person with short dark brown wavy hair and medium warm skin.',
+      bestPhotoId: input.images[input.images.length - 1]?.id ?? null,
+    };
+  }
+
+  async advise(req: Parameters<AIProvider['advise']>[0]) {
+    this.adviceCalls++;
+    this.lastAdviceRequest = req;
+    const item = (t: string) => ({ title: t, tip: `Consejo: ${t}`, why: 'Porque te favorece' });
+    return {
+      intro: 'Tienes una paleta cálida.',
+      colors: { best: ['olive' as const, 'beige' as const, 'navy' as const], avoid: ['pink' as const], note: 'Subtono cálido: oro.' },
+      clothing: [item('Cuellos en V')],
+      hair: [item('Corte con capas')],
+      grooming: [item('Gafas de pasta')],
+      wardrobe: [item('Una chaqueta bomber')],
+    };
+  }
+
   async generateOutfits(req: Parameters<AIProvider['generateOutfits']>[0]) {
+    this.lastOutfitRequest = req;
     const result = buildRuleOutfits(req, 42);
     return { ...result, source: 'ai' as const, generator: 'fake' };
   }

@@ -7,6 +7,7 @@ import { AppError, notFound, parse } from '../../lib/errors';
 import { processUpload } from '../../lib/images';
 import { readImageUploads } from '../../lib/uploads';
 import { storageKeys } from '../../services/storage';
+import { AdvisorService } from '../advisor/service';
 import { toPhotoDTO } from '../mappers';
 import type { AppModule } from '../types';
 
@@ -21,6 +22,9 @@ export const photosModule: AppModule = {
     app.addHook('onRequest', app.authenticate);
     const { db, storage } = app.ctx;
     const toDTO = (p: PhotoRow) => toPhotoDTO(storage, p);
+    const advisor = new AdvisorService(app.ctx);
+    /** Las fotos cambian → se vuelve a analizar cómo eres (una sola vez, no en cada outfit). */
+    const refreshModel = (userId: string) => advisor.queueAppearance(userId).catch((e) => console.error('[photos]', e));
 
     const listRows = (userId: string) =>
       db
@@ -60,6 +64,7 @@ export const photosModule: AppModule = {
           .returning();
         created.push(row!);
       }
+      await refreshModel(req.userId);
       return reply.status(201).send({ photos: await Promise.all(created.map(toDTO)) });
     });
 
@@ -81,6 +86,7 @@ export const photosModule: AppModule = {
           .returning();
         return updated!;
       });
+      if (input.isPrimary) await refreshModel(req.userId);
       return toDTO(row);
     });
 
@@ -93,6 +99,7 @@ export const photosModule: AppModule = {
         const [next] = await listRows(req.userId);
         if (next) await db.update(personalPhotos).set({ isPrimary: true }).where(eq(personalPhotos.id, next.id));
       }
+      await refreshModel(req.userId);
       return reply.status(204).send();
     });
   },
