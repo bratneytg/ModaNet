@@ -3,7 +3,7 @@ import type { AppConfig } from '../config/env';
 import type { Database } from '../db/client';
 import { settings } from '../db/schema';
 import { decryptSecret, encryptSecret } from '../lib/crypto';
-import { DEFAULT_TRYON_MODEL, type TryOnConfig, type TryOnProviderName } from './imaging/tryon';
+import { DEFAULT_TRYON_MODEL, LEGACY_TRYON_MODELS, type TryOnConfig, type TryOnProviderName } from './imaging/tryon';
 
 export const AI_PROVIDERS = ['anthropic', 'openai', 'rules'] as const;
 export type AiProviderName = (typeof AI_PROVIDERS)[number];
@@ -132,7 +132,14 @@ export class SettingsService {
     return {
       provider,
       apiKey: this.decryptKey(s.apiKey, c.TRYON_API_KEY || null),
-      model: s.model ?? c.TRYON_MODEL ?? (provider === 'none' ? '' : DEFAULT_TRYON_MODEL[provider]),
+      model: (() => {
+        const chosen = s.model ?? c.TRYON_MODEL;
+        return !chosen || LEGACY_TRYON_MODELS.has(chosen) || provider === 'none'
+          ? provider === 'none'
+            ? ''
+            : DEFAULT_TRYON_MODEL[provider]
+          : chosen;
+      })(),
     };
   }
 

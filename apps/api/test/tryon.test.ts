@@ -3,7 +3,8 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { outfits, personalPhotos } from '../src/db/schema';
 import { OutfitService } from '../src/modules/outfits/service';
-import { TryOnError, type TryOnProvider, type TryOnRequest } from '../src/services/imaging/tryon';
+import { closestAspect, DEFAULT_TRYON_MODEL, TryOnError, tryOnPrompt, type TryOnProvider, type TryOnRequest } from '../src/services/imaging/tryon';
+import { SettingsService } from '../src/services/settings';
 import { createTestApp, multipart, solidImage, TEST_GARMENTS } from './helpers';
 
 /** Probador de mentira: devuelve una imagen fija y recuerda qué recibió. */
@@ -83,6 +84,8 @@ describe('Probador virtual', () => {
     const call = tryOn.calls.at(-1)!;
     expect(call.garments.length).toBe(o.items.length);
     expect(call.garments[0]!.name).toBeTruthy();
+    expect(call.garments[0]!.details).toBeTruthy();
+    expect(call.references ?? []).toHaveLength(0); // solo hay una foto
 
     const img = await t.app.inject({ method: 'GET', url: o.tryOnUrl });
     expect(img.statusCode).toBe(200);
@@ -122,6 +125,35 @@ describe('Probador virtual', () => {
     const del = await t.app.inject({ method: 'DELETE', url: `/api/outfits/${id}`, headers });
     expect(del.statusCode).toBe(204);
     expect(await t.ctx.storage.get(row!.tryOnKey!)).toBeNull();
+  });
+});
+
+describe('Prompt y ajustes del probador', () => {
+  it('el prompt exige conservar a la persona y describe cada prenda', () => {
+    const p = tryOnPrompt([{ name: 'Camisa', details: 'top; colour: white' }, { name: 'Vaqueros' }], 2);
+    expect(p).toContain('same person');
+    expect(p).toContain('(1) Camisa — top; colour: white');
+    expect(p).toContain('(2) Vaqueros');
+    expect(p).toContain('Images 2 to 3');
+  });
+
+  it('elige la proporción admitida más cercana a la foto', () => {
+    expect(closestAspect(1000, 1500)).toBe('2:3');
+    expect(closestAspect(1200, 1200)).toBe('1:1');
+    expect(closestAspect(1920, 1080)).toBe('16:9');
+  });
+
+  it('un modelo antiguo guardado se sustituye por el recomendado', async () => {
+    const t = await createTestApp(undefined, { TRYON_PROVIDER: 'gemini', TRYON_API_KEY: 'k' });
+    try {
+      const settings = new SettingsService(t.ctx.db, t.ctx.config);
+      await settings.saveTryOn({ model: 'gemini-2.5-flash-image' });
+      expect(settings.tryOn.model).toBe(DEFAULT_TRYON_MODEL.gemini);
+      await settings.saveTryOn({ model: 'gemini-3.1-flash-image' });
+      expect(settings.tryOn.model).toBe('gemini-3.1-flash-image');
+    } finally {
+      await t.close();
+    }
   });
 });
 

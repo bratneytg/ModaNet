@@ -133,8 +133,8 @@ th{color:var(--stone);font-weight:600;background:#fafbfd}
         <div id="tryFields" class="row">
           <label>Clave de la API<span id="tryKeyHint">Vacío = dejar la actual</span>
             <input id="tryKey" type="password" autocomplete="off"></label>
-          <label>Modelo de imágenes<span>Vacío = el recomendado</span><input id="tryModel" list="tryModels"></label>
-          <datalist id="tryModels"><option value="gemini-2.5-flash-image"><option value="gpt-image-1"></datalist>
+          <label>Modelo de imágenes<span>Vacío = el recomendado (el más fiel con tu foto y la ropa)</span><input id="tryModel" list="tryModels"></label>
+          <datalist id="tryModels"><option value="gemini-3-pro-image"><option value="gemini-3.1-flash-image"><option value="gpt-image-1"></datalist>
         </div>
         <div class="row" style="margin-top:16px"><button type="submit" class="primary">Guardar y aplicar</button></div>
         <div id="tryMsg"></div>
@@ -298,7 +298,8 @@ th{color:var(--stone);font-weight:600;background:#fafbfd}
   $('tryForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var p = (document.querySelector('input[name=tryProvider]:checked') || {}).value;
-    var body = { provider: p, model: $('tryModel').value.trim() };
+    var m = $('tryModel').value.trim();
+    var body = { provider: p, model: (m === 'gemini-3-pro-image' || m === 'gpt-image-1') ? '' : m };
     var k = $('tryKey').value.trim(); if (k) body.apiKey = k;
     api('/api/settings/tryon', { method: 'PUT', body: body })
       .then(function (r) {

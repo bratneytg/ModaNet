@@ -6,7 +6,7 @@ import {
   type OutfitDTO,
   type OutfitUpdateInput,
 } from '@modanet/shared';
-import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
 import sharp from 'sharp';
 import type { z } from 'zod';
 import type { AppContext } from '../../context';
@@ -214,15 +214,42 @@ export class OutfitService {
         .orderBy(asc(outfitItems.position));
       const pieces = (
         await Promise.all(
-          rows.map(async ({ garment }) => {
-            const obj = await storage.get(garment.imageKey);
-            return obj ? { name: garment.name, image: await toAiImage(obj.body, 768) } : null;
+          rows.map(async ({ garment: g }) => {
+            const obj = await storage.get(g.imageKey);
+            if (!obj) return null;
+            const details = [
+              [g.category, g.subcategory].filter(Boolean).join(' / '),
+              g.colors.length ? `colour: ${g.colors.join(', ')}` : '',
+              g.pattern && g.pattern !== 'solid' ? `pattern: ${g.pattern}` : '',
+              g.material ? `material: ${g.material}` : '',
+              g.description ?? '',
+            ]
+              .filter(Boolean)
+              .join('; ');
+            return { name: g.name, details, image: await toAiImage(obj.body, 896) };
           }),
         )
-      ).filter((p): p is { name: string; image: Buffer } => !!p);
+      ).filter((p): p is { name: string; details: string; image: Buffer } => !!p);
       if (!pieces.length) throw new TryOnError('El outfit no tiene prendas con foto', true);
 
-      const rendered = await provider.render({ person: await toAiImage(photoObj.body, 1024), garments: pieces });
+      // Hasta dos fotos más de la misma persona: ayudan a que el resultado se parezca a ella.
+      const others = await db
+        .select()
+        .from(personalPhotos)
+        .where(and(eq(personalPhotos.userId, outfit.userId), ne(personalPhotos.id, photoId)))
+        .orderBy(desc(personalPhotos.isPrimary), desc(personalPhotos.createdAt))
+        .limit(2);
+      const references = (
+        await Promise.all(others.map(async (o) => (await storage.get(o.imageKey))?.body ?? null))
+      )
+        .filter((b): b is Buffer => !!b)
+        .map((b) => toAiImage(b, 768));
+
+      const rendered = await provider.render({
+        person: await toAiImage(photoObj.body, 1280),
+        references: await Promise.all(references),
+        garments: pieces,
+      });
       const webp = await sharp(rendered, { failOn: 'none' })
         .rotate()
         .resize({ width: 1280, height: 1600, fit: 'inside', withoutEnlargement: true })
