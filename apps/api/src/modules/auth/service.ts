@@ -3,6 +3,10 @@ import { and, eq, gt, ne } from 'drizzle-orm';
 import type { AppContext } from '../../context';
 import { sessions, users, type UserRow } from '../../db/schema';
 import { hashPassword, randomToken, sha256, verifyPassword } from '../../lib/crypto';
+import { Lockout } from '../../lib/lockout';
+
+/** 5 fallos seguidos con el mismo email → 15 min bloqueado. */
+export const loginLockout = new Lockout(5, 15 * 60_000);
 import { AppError, unauthorized } from '../../lib/errors';
 import { issueAccessToken } from '../../plugins/auth';
 import { toUserDTO } from '../mappers';
@@ -56,10 +60,18 @@ export class AuthService {
   }
 
   async login(input: LoginInput, userAgent?: string) {
+    const lockKey = input.email.trim().toLowerCase();
+    if (loginLockout.remaining(lockKey) > 0) {
+      throw new AppError(429, 'account_locked', 'Demasiados intentos fallidos. Inténtalo de nuevo en unos minutos.');
+    }
     const [user] = await this.ctx.db.select().from(users).where(eq(users.email, input.email));
     // Se verifica igualmente un hash ficticio para no revelar si el email existe por el tiempo de respuesta.
     const ok = await verifyPassword(input.password, user?.passwordHash ?? DUMMY_HASH);
-    if (!user || !ok) throw new AppError(401, 'invalid_credentials', 'Email o contraseña incorrectos');
+    if (!user || !ok) {
+      loginLockout.fail(lockKey);
+      throw new AppError(401, 'invalid_credentials', 'Email o contraseña incorrectos');
+    }
+    loginLockout.success(lockKey);
     return this.startSession(user, userAgent);
   }
 
