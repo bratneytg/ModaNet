@@ -14,6 +14,7 @@ import { Layout } from './Layout';
 const GarmentPage = lazy(() => import('../features/wardrobe/GarmentPage').then((m) => ({ default: m.GarmentPage })));
 const CreatePage = lazy(() => import('../features/outfits/CreatePage').then((m) => ({ default: m.CreatePage })));
 const LooksPage = lazy(() => import('../features/outfits/LooksPage').then((m) => ({ default: m.LooksPage })));
+const AdvisorPage = lazy(() => import('../features/advisor/AdvisorPage').then((m) => ({ default: m.AdvisorPage })));
 const ProfilePage = lazy(() => import('../features/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 
 const queryClient = new QueryClient({
@@ -65,6 +66,7 @@ const router = createBrowserRouter([
           { path: '/wardrobe/:id', element: <GarmentPage /> },
           { path: '/create', element: <CreatePage /> },
           { path: '/looks', element: <LooksPage /> },
+          { path: '/advice', element: <AdvisorPage /> },
           { path: '/profile', element: <ProfilePage /> },
           { path: '*', element: <Navigate to="/wardrobe" replace /> },
         ],

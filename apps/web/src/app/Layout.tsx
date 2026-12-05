@@ -1,4 +1,4 @@
-import { Bookmark, CircleUserRound, Scissors, Shirt } from 'lucide-react';
+import { Bookmark, CircleUserRound, Scissors, Shirt, Sparkles } from 'lucide-react';
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { Spinner, cx } from '../components/ui';
@@ -14,6 +14,7 @@ const NAV = [
   { to: '/wardrobe', label: 'nav.wardrobe', icon: Shirt },
   { to: '/create', label: 'nav.create', icon: Scissors, primary: true },
   { to: '/looks', label: 'nav.looks', icon: Bookmark },
+  { to: '/advice', label: 'nav.advice', icon: Sparkles },
   { to: '/profile', label: 'nav.profile', icon: CircleUserRound },
 ] as const satisfies readonly { to: string; label: TKey; icon: unknown; primary?: boolean }[];
 

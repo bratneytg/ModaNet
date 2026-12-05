@@ -1,4 +1,4 @@
-import { LANGS, LANG_NAMES, STYLES, changePasswordSchema, type Style } from '@modanet/shared';
+import { GENDERS, LANGS, LANG_NAMES, STYLES, changePasswordSchema, type Gender, type Style } from '@modanet/shared';
 import { Fingerprint, LogOut, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PhotoPicker } from '../../components/PhotoPicker';
@@ -38,6 +38,7 @@ export function ProfilePage() {
 
       <PhotosSection />
       <StyleSection />
+      <AboutSection />
       <LanguageSection />
       {isNative && <BiometricSection />}
 
@@ -356,6 +357,83 @@ function LanguageSection() {
         value={[lang]}
         onChange={(next) => next[0] && setLang(next[0])}
       />
+    </Section>
+  );
+}
+
+/** Datos físicos y objetivos: solo se usan para los consejos de imagen y para ajustar los outfits. */
+function AboutSection() {
+  const { t, labels } = useI18n();
+  const { user } = useAuth();
+  const update = useUpdateProfile();
+  const toast = useToast();
+  const meta = useMeta();
+  const p = user!.profile;
+  const [height, setHeight] = useState(p.heightCm?.toString() ?? '');
+  const [weight, setWeight] = useState(p.weightKg?.toString() ?? '');
+  const [age, setAge] = useState(p.age?.toString() ?? '');
+  const [gender, setGender] = useState<Gender[]>(p.gender ? [p.gender] : []);
+  const [goals, setGoals] = useState(p.goals ?? '');
+  const [autoTryOn, setAutoTryOn] = useState(p.autoTryOn !== false);
+
+  const num = (v: string) => {
+    const n = Number.parseInt(v, 10);
+    return Number.isFinite(n) ? n : null;
+  };
+  const save = () =>
+    update.mutate(
+      { profile: { heightCm: num(height), weightKg: num(weight), age: num(age), gender: gender[0] ?? null, goals, autoTryOn } },
+      { onSuccess: () => toast(t('profile.saved')) },
+    );
+
+  return (
+    <Section title={t('profile.about')} hint={t('profile.about_hint')}>
+      <div className="space-y-5">
+        <div className="grid max-w-md grid-cols-3 gap-3">
+          {(
+            [
+              ['profile.height', height, setHeight, 'cm', 100, 230],
+              ['profile.weight', weight, setWeight, 'kg', 30, 250],
+              ['profile.age', age, setAge, '', 12, 110],
+            ] as const
+          ).map(([key, value, set, unit, min, max]) => (
+            <label key={key} className="block">
+              <span className="label">
+                {t(key)}
+                {unit && <span className="text-stone"> ({unit})</span>}
+              </span>
+              <input className="field" inputMode="numeric" type="number" min={min} max={max} value={value} onChange={(e) => set(e.target.value)} />
+            </label>
+          ))}
+        </div>
+        <div>
+          <span className="label">{t('profile.gender')}</span>
+          <ChipGroup name={t('profile.gender')} options={GENDERS} labels={labels.gender} value={gender} onChange={setGender} />
+        </div>
+        <label className="block">
+          <span className="label">{t('profile.goals')}</span>
+          <textarea
+            className="field min-h-16"
+            maxLength={300}
+            placeholder={t('profile.goals_placeholder')}
+            value={goals}
+            onChange={(e) => setGoals(e.target.value)}
+          />
+        </label>
+        {meta.data?.tryOn && (
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className="mt-1 size-4 accent-[#1e2b27]" checked={autoTryOn} onChange={(e) => setAutoTryOn(e.target.checked)} />
+            <span>
+              <span className="block font-medium">{t('profile.auto_tryon')}</span>
+              <span className="block text-sm text-stone">{t('profile.auto_tryon_hint')}</span>
+            </span>
+          </label>
+        )}
+        {update.isError && <ErrorNote>{errorMessage(update.error)}</ErrorNote>}
+        <Button variant="solid" onClick={save} loading={update.isPending}>
+          {t('profile.save')}
+        </Button>
+      </div>
     </Section>
   );
 }

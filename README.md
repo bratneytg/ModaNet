@@ -73,6 +73,7 @@ Los análisis de prendas y la creación de outfits se hacen en el servidor, en u
 - Si el servidor se reinicia (por ejemplo al actualizarse), lo pendiente se retoma solo.
 - Al subir una prenda, otro trabajo le quita el fondo y deja solo la prenda (la primera vez descarga un modelo de ~44 MB y las prendas que ya había se procesan solas al arrancar). Se puede apagar con `CUTOUT_ENABLED=false`.
 - Probador virtual (opcional): si configuras un modelo de imágenes (Gemini u OpenAI, en el panel o con `TRYON_*` en `.env`) y el usuario tiene una foto suya, cada outfit nuevo se genera también con esa persona vestida con él. Cuesta unos céntimos por imagen y la foto se envía a ese servicio; sin configurar, no se usa.
+- Consejos de imagen (pestaña «Consejos»): con tus fotos y tus datos (estatura, peso, edad, objetivos) la IA da consejos de ropa, colores, pelo y estética. Las fotos se analizan una sola vez por cuenta y ese resumen se reutiliza al crear outfits y al probártelos, lo que ahorra imágenes enviadas (y coste). En Perfil → «Sobre ti» puedes dejar el probador en manual para que solo genere imagen cuando lo pidas.
 - Los fallos temporales (la IA no responde) se reintentan con espera creciente; los definitivos se muestran al usuario.
 
 ### Panel de control
