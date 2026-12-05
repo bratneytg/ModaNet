@@ -1,4 +1,5 @@
 import rateLimit from '@fastify/rate-limit';
+import { Lockout } from '../lib/lockout';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context';
@@ -28,6 +29,9 @@ const aiPatchSchema = z.object({
  * Panel de control de ModaNet: un servidor aparte, en su propio puerto (PANEL_PORT),
  * que comparte la base de datos y la configuración con la app. Entra con PANEL_PASSWORD.
  */
+/** Fallos con la contraseña del panel, sin depender de la IP (que se puede falsear). */
+const panelLockout = new Lockout(10, 15 * 60_000);
+
 export async function buildPanel(ctx: AppContext, opts: { logger?: FastifyServerOptions['logger'] } = {}) {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true });
   const service = new PanelService(ctx);
@@ -40,9 +44,14 @@ export async function buildPanel(ctx: AppContext, opts: { logger?: FastifyServer
 
   app.post('/login', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { password } = parse(z.object({ password: z.string().min(1).max(200) }), req.body);
+    if (panelLockout.remaining('panel') > 0) {
+      throw new AppError(429, 'locked', 'Demasiados intentos. Espera unos minutos.');
+    }
     if (!checkPassword(ctx.config, password)) {
+      panelLockout.fail('panel');
       throw new AppError(401, 'invalid_password', 'Contraseña incorrecta');
     }
+    panelLockout.success('panel');
     return reply.header('Set-Cookie', sessionCookie(ctx.config)).send({ ok: true });
   });
 
