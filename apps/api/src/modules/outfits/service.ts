@@ -1,6 +1,9 @@
 import {
+  RISK_MIN,
   outfitGenerateSchema,
+  roleForCategory,
   type GarmentDTO,
+  type Lang,
   type GenerateOutfitsResponse,
   type OutfitContext,
   type OutfitDTO,
@@ -14,6 +17,7 @@ import { garments, outfitItems, outfits, personalPhotos, users, type GarmentRow,
 import { AppError, notFound } from '../../lib/errors';
 import { toAiImage } from '../../lib/images';
 import { buildRuleOutfits, type OutfitGenerationResult, type WardrobeItem } from '../../services/ai';
+import { attentionScore, buildTension, isNeutralPiece, loudness } from '../../services/ai/attention';
 import { RULE_TEXT } from '../../services/ai/rules-text';
 import { AdvisorService } from '../advisor/service';
 import { TryOnError } from '../../services/imaging/tryon';
@@ -92,6 +96,8 @@ export class OutfitService {
       weathers: input.weathers,
       occasion: input.occasion,
       prompt: input.prompt,
+      // El riesgo sólo se guarda si hay tensión de verdad (así los looks normales no cambian).
+      ...((input.risk ?? 0) >= RISK_MIN ? { risk: input.risk, clash: input.clash ?? 'auto' } : {}),
     };
     const wardrobe = prefilterWardrobe(rows.map(toWardrobeItem), context, anchorIds, MAX_WARDROBE_FOR_AI);
 
@@ -132,6 +138,7 @@ export class OutfitService {
       result.warnings.unshift(RULE_TEXT[input.lang].aiFailed);
     }
 
+    const byId = new Map(wardrobe.map((g) => [g.id, g]));
     const created = await db.transaction(async (tx) => {
       const ids: string[] = [];
       for (const o of result.outfits) {
@@ -145,6 +152,13 @@ export class OutfitService {
             context,
             source: result.source,
             generator: result.generator,
+            tension: o.tension
+              ? buildTension(
+                  o.tension,
+                  o.items.map((it) => byId.get(it.garmentId)!).filter(Boolean),
+                  context.risk,
+                )
+              : null,
           })
           .returning({ id: outfits.id });
         await tx
@@ -268,6 +282,92 @@ export class OutfitService {
     }
   }
 
+  /**
+   * Botón de pánico: cambia la pieza más llamativa del look por una neutra del armario
+   * (mismo tipo de prenda, formalidad parecida, de temporada) y recalcula el nivel de atención.
+   */
+  async toneDown(userId: string, id: string, lang: Lang): Promise<OutfitDTO> {
+    const { db } = this.ctx;
+    const [outfit] = await db.select().from(outfits).where(and(eq(outfits.id, id), eq(outfits.userId, userId)));
+    if (!outfit) throw notFound('Outfit');
+    const text = RULE_TEXT[lang];
+
+    const rows = await db
+      .select({ item: outfitItems, garment: garments })
+      .from(outfitItems)
+      .innerJoin(garments, eq(garments.id, outfitItems.garmentId))
+      .where(eq(outfitItems.outfitId, id))
+      .orderBy(asc(outfitItems.position));
+    const current = rows.map((r) => ({ item: r.item, garment: toWardrobeItem(r.garment) }));
+    const tension = outfit.tension;
+    const anchorId = tension?.anchorId ?? null;
+
+    // La pieza a cambiar: la marcada como protagonista si sigue siendo llamativa; si no, la más llamativa (nunca el ancla).
+    const candidates = current.filter((c) => c.garment.id !== anchorId && loudness(c.garment) > 0);
+    const target =
+      candidates.find((c) => c.garment.id === tension?.statementId) ??
+      [...candidates].sort((a, b) => loudness(b.garment) - loudness(a.garment))[0];
+    if (!target) {
+      throw new AppError(409, 'already_calm', 'Este look ya es todo lo tranquilo que puede ser con tus prendas.');
+    }
+
+    const outfitIds = new Set(current.map((c) => c.garment.id));
+    const pool = (await db.select().from(garments).where(eq(garments.userId, userId)))
+      .map(toWardrobeItem)
+      .filter((g) => !outfitIds.has(g.id) && roleForCategory(g.category) === target.item.role && isNeutralPiece(g));
+    const season = outfit.context?.season;
+    const meanFormality = (() => {
+      const f = current.map((c) => c.garment.formality).filter((v): v is number => typeof v === 'number');
+      return f.length ? f.reduce((a, b) => a + b, 0) / f.length : 3;
+    })();
+    const fit = (g: WardrobeItem) =>
+      (season && g.seasons.length ? (g.seasons.includes(season) ? 2 : -3) : 0) -
+      Math.abs((g.formality ?? meanFormality) - meanFormality) -
+      Math.abs((g.formality ?? meanFormality) - (target.garment.formality ?? meanFormality)) * 0.5 +
+      (g.favorite ? 0.5 : 0);
+    const replacement = [...pool].sort((a, b) => fit(b) - fit(a))[0] ?? null;
+
+    let note: string;
+    let remaining = current.map((c) => c.garment);
+    if (replacement) {
+      await db.update(outfitItems).set({ garmentId: replacement.id }).where(eq(outfitItems.id, target.item.id));
+      remaining = current.map((c) => (c.item.id === target.item.id ? replacement : c.garment));
+      note = text.toneDown(target.garment.name, replacement.name);
+    } else if (target.item.role === 'accessory' && current.length > 2) {
+      await db.delete(outfitItems).where(eq(outfitItems.id, target.item.id));
+      remaining = current.filter((c) => c.item.id !== target.item.id).map((c) => c.garment);
+      note = text.toneRemoved(target.garment.name);
+    } else {
+      throw new AppError(422, 'no_neutral', 'No tienes una prenda neutra parecida con la que sustituirla.');
+    }
+
+    const nextLoudest = remaining
+      .filter((g) => g.id !== anchorId && loudness(g) > 0)
+      .sort((a, b) => loudness(b) - loudness(a))[0];
+    const risk = Math.max(0, (outfit.context?.risk ?? 0) - 25);
+    const hadTryOn = outfit.tryOnStatus !== 'none';
+    await db
+      .update(outfits)
+      .set({
+        tension: {
+          mode: tension?.mode ?? 'color',
+          why: note,
+          anchorId,
+          statementId: nextLoudest?.id ?? null,
+          toned: Math.min(10, (tension?.toned ?? 0) + 1),
+          attention: attentionScore(remaining, { risk, mode: tension?.mode, statement: nextLoudest ?? null }),
+        },
+        context: { ...(outfit.context ?? {}), risk },
+        // La imagen del probador ya no corresponde a este look.
+        tryOnKey: null,
+        tryOnStatus: 'none',
+      })
+      .where(eq(outfits.id, id));
+    if (outfit.tryOnKey) await this.ctx.storage.delete(outfit.tryOnKey).catch(() => undefined);
+    if (hadTryOn) await this.queueTryOn(userId, [id]);
+    return this.get(userId, id);
+  }
+
   async list(userId: string, opts: { ids?: string[]; saved?: boolean; limit?: number } = {}): Promise<OutfitDTO[]> {
     const { db, storage } = this.ctx;
     const conds: SQL[] = [eq(outfits.userId, userId)];
@@ -357,6 +457,7 @@ export class OutfitService {
       items,
       tryOnStatus: r.tryOnStatus,
       tryOnUrl: r.tryOnKey && r.tryOnStatus === 'done' ? await this.ctx.storage.signedUrl(r.tryOnKey) : null,
+      tension: r.tension ?? null,
     };
   }
 }

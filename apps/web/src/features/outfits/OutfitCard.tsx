@@ -4,6 +4,7 @@ import { useToast } from '../../components/Toast';
 import { Button, cx } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { useDeleteOutfit, useUpdateOutfit } from './api';
+import { TensionCard } from './TensionCard';
 import { TryOnView } from './TryOnView';
 
 function contextLine(o: OutfitDTO, labels: Labels, and: string) {
@@ -61,6 +62,7 @@ export function OutfitCard({
         )}
         {outfit.description && <p className="mt-3 max-w-prose">{outfit.description}</p>}
         {outfit.tips && <p className="mt-3 max-w-prose border-l-4 border-tape pl-3 text-[15px]">{outfit.tips}</p>}
+        <TensionCard outfit={outfit} onChange={onChange} />
         {outfit.source === 'rules' && <p className="mt-3 text-xs text-stone">{t('outfit.basic')}</p>}
 
         <div className="mt-5 flex flex-wrap items-center gap-3">

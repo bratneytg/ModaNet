@@ -11,6 +11,7 @@ import {
   garmentSystemPrompt,
   garmentTool,
   garmentToolFor,
+  isRisky,
   outfitSystemPrompt,
   outfitTool,
   outfitToolFor,
@@ -84,12 +85,14 @@ export abstract class ToolCallingProvider implements AIProvider {
       );
     }
     content.push({ type: 'text', text: buildOutfitUserPrompt(req) });
+    const risky = isRisky(req.context);
 
     const raw = (await this.callTool({
       model: this.models.stylist,
-      system: outfitSystemPrompt(req.lang),
-      tool: outfitToolFor(req.lang),
-      maxTokens: 4096,
+      system: outfitSystemPrompt(req.lang, risky),
+      tool: outfitToolFor(req.lang, risky),
+      // La ficha de tensión añade texto por outfit.
+      maxTokens: risky ? 6144 : 4096,
       content,
     })) as { outfits?: unknown; notes?: unknown } | null;
 

@@ -1,4 +1,10 @@
-import { outfitGenerateSchema, outfitListQuerySchema, outfitUpdateSchema, type OutfitJobDTO } from '@modanet/shared';
+import {
+  outfitGenerateSchema,
+  outfitListQuerySchema,
+  outfitToneDownSchema,
+  outfitUpdateSchema,
+  type OutfitJobDTO,
+} from '@modanet/shared';
 import { and, desc, eq, gt } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppContext } from '../../context';
@@ -118,6 +124,11 @@ export const outfitsModule: AppModule = {
       }
       return reply.status(202).send(await service.get(req.userId, id));
     });
+
+    // Botón de pánico: baja un tono el look cambiando su pieza más llamativa por una neutra.
+    app.post('/:id/tone-down', async (req) =>
+      service.toneDown(req.userId, parse(idParams, req.params).id, parse(outfitToneDownSchema, req.body ?? {}).lang),
+    );
 
     app.get('/:id', async (req) => service.get(req.userId, parse(idParams, req.params).id));
 

@@ -8,6 +8,7 @@ import type {
   Occasion,
   OutfitContext,
   OutfitRole,
+  TensionMode,
   Pattern,
   Season,
   Style,
@@ -52,11 +53,21 @@ export interface OutfitGenerationRequest {
   appearance?: AppearanceProfile | null;
 }
 
+/** Lo que el estilista razona sobre el riesgo de un look (el nivel de atención se calcula aparte). */
+export interface GeneratedTension {
+  mode: TensionMode;
+  why: string;
+  anchorId: string | null;
+  statementId: string | null;
+}
+
 export interface GeneratedOutfit {
   title: string;
   description: string;
   tips: string | null;
   items: { garmentId: string; role: OutfitRole }[];
+  /** Sólo cuando se pidió riesgo. */
+  tension?: GeneratedTension | null;
 }
 
 export interface OutfitGenerationResult {

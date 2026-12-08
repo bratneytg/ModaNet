@@ -2,6 +2,7 @@ import {
   ACCESSORY_CATEGORIES,
   DEFAULT_LANG,
   NEUTRAL_COLORS,
+  RISK_MIN,
   labelsFor,
   roleForCategory,
   type ColorName,
@@ -117,6 +118,7 @@ export function buildRuleOutfits(req: OutfitGenerationRequest, seed = Date.now()
   const preferred = new Set(req.profile.preferredStyles ?? []);
   const usage = new Map<string, number>();
   const warnings: string[] = [];
+  if ((ctx.risk ?? 0) >= RISK_MIN) warnings.push(text.riskNeedsAi);
 
   const baseScore = (g: WardrobeItem) => {
     let s = 0;

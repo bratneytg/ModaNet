@@ -8,6 +8,7 @@ import type {
   Style,
 } from './catalog';
 import type { OutfitContext, UserProfile } from './schemas';
+import type { OutfitTension } from './tension';
 
 /** Respuestas de la API (DTOs). Fechas en ISO 8601. */
 
@@ -91,6 +92,8 @@ export interface OutfitDTO {
   /** La persona vistiendo el outfit, si se pudo generar. */
   tryOnStatus: TryOnStatus;
   tryOnUrl: string | null;
+  /** Ficha de "tensión de diseño" cuando se pidió riesgo; null en looks normales. */
+  tension: OutfitTension | null;
 }
 
 export interface GenerateOutfitsResponse {

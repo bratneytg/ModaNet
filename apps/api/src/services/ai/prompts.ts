@@ -6,11 +6,16 @@ import {
   OCCASIONS,
   OUTFIT_ROLES,
   PATTERNS,
+  RISK_MIN,
+  TENSION_MODES,
+  riskLevel,
   SEASON_LABELS,
   SEASONS,
   STYLE_LABELS,
   STYLES,
   WEATHER_LABELS,
+  type ClashMode,
+  type RiskLevel,
 } from '@modanet/shared';
 import { DEFAULT_LANG, type Lang } from '@modanet/shared';
 import type { AdviceRequest, OutfitGenerationRequest, WardrobeItem } from './types';
@@ -71,6 +76,19 @@ Reglas:
 8. Si se adjunta una foto de la persona, úsala sólo para adaptar colores, siluetas y estilo a cómo es y cómo suele vestir. Habla siempre en positivo y con respeto, sin comentarios sobre el peso o el cuerpo, y sin intentar identificarla.
 9. Escribe en español y tutea al usuario.`;
 
+/** Se añade al prompt del estilista sólo cuando el usuario pide riesgo: así los looks normales no pagan estos tokens. */
+export const TENSION_SYSTEM_PROMPT = `
+
+MODO TENSIÓN DE DISEÑO (el usuario ha pedido un look con riesgo)
+Riesgo no es disfraz: es tensión controlada. Rompes UNA regla de moda a propósito y todo lo demás la sostiene.
+- Prenda ancla: una prenda básica y neutra sobre la que construyes el contraste. Si el usuario fijó prendas obligatorias, esas son las anclas y NO se sustituyen ni se alteran: las elevas con el resto del look. Si no fijó ninguna, elige tú como ancla una prenda básica del armario (garment_id en anchor_garment_id).
+- Tipo de choque (mode): "color" = choque cromático (complementarios, tonos que no deberían ir juntos pero comparten saturación o un matiz de enlace); "context" = formalidad quebrada o prenda "equivocada" (teoría del zapato equivocado de Allison Bornstein: una pieza que no es la obvia, p. ej. calzado deportivo con sastrería); "silhouette" = volúmenes contrastados (algo muy ancho frente a algo ajustado, largo frente a corto). Si el usuario pidió un tipo concreto, úsalo; si pide "auto", elige el que mejor funcione con su armario.
+- Cuánto riesgo: sigue el nivel indicado en la petición. Con riesgo bajo es UN detalle (un zapato, un accesorio, un tono). Con riesgo alto el contraste es protagonista, pero siempre hay un hilo que lo une (un color que se repite, una textura, una proporción, un nivel de acabado).
+- Límites con criterio: no hagas combinaciones absurdas ni poco prácticas (sandalias con nieve, prendas incompatibles con el clima). Respeta la ocasión: en entrevista, boda o evento formal rompe como mucho una regla y en detalles. No uses más de una regla rota principal por outfit.
+- statement_garment_id: la pieza más disruptiva del look (la que se cambiaría para bajar el tono).
+- why ("por qué funciona"): 2-3 frases, claras y sin jerga, que digan qué regla se rompe y qué la mantiene en pie (por ejemplo la regla de tres colores, equilibrio asimétrico, repetir un tono, anclar con un básico). Puedes apoyarte en un principio de estilismo o en la estética de un estilista o casa conocidos como inspiración, pero NUNCA cites colecciones, temporadas ni desfiles concretos, ni inventes referencias.
+- Tras la ficha, el resto de reglas siguen igual: sólo prendas del armario, sin repetir, outfit completo y llevable.`;
+
 const LANG_NAME: Record<Lang, string> = { es: 'español', en: 'inglés', it: 'italiano' };
 
 /** Los prompts están escritos en español; sólo cambia el idioma en el que debe responder el modelo. */
@@ -81,17 +99,21 @@ function inLang<T>(value: T, lang: Lang): T {
 
 export const garmentSystemPrompt = (lang: Lang = DEFAULT_LANG) => inLang(GARMENT_SYSTEM_PROMPT, lang);
 
-export const outfitSystemPrompt = (lang: Lang = DEFAULT_LANG) =>
-  lang === DEFAULT_LANG
-    ? OUTFIT_SYSTEM_PROMPT
-    : OUTFIT_SYSTEM_PROMPT.replace(
-        'Escribe en español y tutea al usuario.',
-        `Escribe en ${LANG_NAME[lang]}, con un tono cercano y de tú a tú. Los nombres de las prendas pueden estar en español: tradúcelos al hablar de ellas.`,
-      );
+export const outfitSystemPrompt = (lang: Lang = DEFAULT_LANG, tension = false) => {
+  const base =
+    lang === DEFAULT_LANG
+      ? OUTFIT_SYSTEM_PROMPT
+      : OUTFIT_SYSTEM_PROMPT.replace(
+          'Escribe en español y tutea al usuario.',
+          `Escribe en ${LANG_NAME[lang]}, con un tono cercano y de tú a tú. Los nombres de las prendas pueden estar en español: tradúcelos al hablar de ellas.`,
+        );
+  if (!tension) return base;
+  return base + (lang === DEFAULT_LANG ? TENSION_SYSTEM_PROMPT : TENSION_SYSTEM_PROMPT.replaceAll('"por qué funciona"', `"why it works" (en ${LANG_NAME[lang]})`));
+};
 
 export const garmentToolFor = (lang: Lang = DEFAULT_LANG) => inLang(garmentTool, lang);
 
-export const outfitToolFor = (lang: Lang = DEFAULT_LANG) => inLang(outfitTool, lang);
+export const outfitToolFor = (lang: Lang = DEFAULT_LANG, tension = false) => inLang(tension ? outfitToolWithTension : outfitTool, lang);
 
 export const outfitTool = {
   name: 'propose_outfits',
@@ -132,6 +154,42 @@ export const outfitTool = {
   },
 };
 
+/** La misma herramienta, con la ficha de tensión obligatoria en cada outfit (sólo se usa si hay riesgo). */
+const outfitToolWithTension = (() => {
+  const base = outfitTool;
+  const itemSchema = base.input_schema.properties.outfits.items;
+  return {
+    ...base,
+    input_schema: {
+      ...base.input_schema,
+      properties: {
+        ...base.input_schema.properties,
+        outfits: {
+          type: 'array' as const,
+          items: {
+            ...itemSchema,
+            properties: {
+              ...itemSchema.properties,
+              tension: {
+                type: 'object',
+                description: 'Ficha del riesgo de este outfit.',
+                properties: {
+                  mode: { type: 'string', enum: [...TENSION_MODES] },
+                  why: { type: 'string', description: '2-3 frases: qué regla se rompe y qué mantiene el look en pie.' },
+                  anchor_garment_id: { type: 'string', description: 'Prenda básica (del outfit) sobre la que se construye el contraste.' },
+                  statement_garment_id: { type: 'string', description: 'Pieza más disruptiva del outfit.' },
+                },
+                required: ['mode', 'why', 'anchor_garment_id', 'statement_garment_id'],
+              },
+            },
+            required: [...itemSchema.required, 'tension'],
+          },
+        },
+      },
+    },
+  };
+})();
+
 const list = (values: readonly string[], labels: Record<string, string>) =>
   values.length ? values.map((v) => labels[v] ?? v).join(', ') : '—';
 
@@ -150,6 +208,22 @@ function wardrobeLine(g: WardrobeItem): string {
     g.favorite ? '★' : '',
   ].join(' | ');
 }
+
+export const isRisky = (c: { risk?: number }) => (c.risk ?? 0) >= RISK_MIN;
+
+const RISK_BRIEF: Record<RiskLevel, string> = {
+  calm: 'sin riesgo',
+  wink: 'un guiño: un solo detalle inesperado (un zapato, un accesorio o un tono) y todo lo demás armónico',
+  noticed: 'se nota: un contraste claro y bien llevado, con una pieza protagonista',
+  turning: 'cabezas girando: una ruptura evidente de la regla que dé que hablar, con un hilo que lo una',
+  spotlight: 'foco de la sala: el look entero gira alrededor de una ruptura deliberada y audaz, pero con criterio y sin disfraz',
+};
+
+const CLASH_BRIEF: Record<Exclude<ClashMode, 'auto'>, string> = {
+  color: 'color (choque cromático)',
+  context: 'context (formalidad quebrada o prenda "equivocada")',
+  silhouette: 'silhouette (volúmenes contrastados)',
+};
 
 export function buildOutfitUserPrompt(req: OutfitGenerationRequest): string {
   const c = req.context;
@@ -179,7 +253,18 @@ export function buildOutfitUserPrompt(req: OutfitGenerationRequest): string {
   if (req.profile.heightCm) lines.push(`- Estatura: ${req.profile.heightCm} cm`);
   lines.push('');
   lines.push(`Crea ${req.count} outfit(s) distintos.`);
-  if (req.anchorIds.length) lines.push(`Prendas obligatorias en todos los outfits: ${req.anchorIds.join(', ')}`);
+  if (req.anchorIds.length) {
+    lines.push(
+      `Prendas obligatorias en todos los outfits: ${req.anchorIds.join(', ')}${isRisky(c) ? ' (son la prenda ancla: no se sustituyen)' : ''}`,
+    );
+  }
+  if (isRisky(c)) {
+    lines.push(`- Riesgo pedido: ${c.risk}/100 → ${RISK_BRIEF[riskLevel(c.risk)]}`);
+    lines.push(
+      `- Tipo de choque: ${c.clash && c.clash !== 'auto' ? CLASH_BRIEF[c.clash] : 'auto (elige el que mejor funcione con su armario)'}`,
+    );
+    if (!req.anchorIds.length) lines.push('- No hay prenda fijada: elige tú una prenda básica del armario como ancla de cada outfit.');
+  }
   lines.push('');
   lines.push(
     'Armario (id | categoría | nombre | colores | estampado | estaciones | estilos | formalidad 1-5 | abrigo 1-5 | descripción | favorita):',

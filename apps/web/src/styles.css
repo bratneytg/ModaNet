@@ -146,6 +146,39 @@
   .label {
     @apply mb-1.5 block text-sm font-semibold text-denim;
   }
+  /* Control de riesgo: del yeso al latón y al rojo de la tienda. */
+  .risk-range {
+    appearance: none;
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--color-line), var(--color-tape) 55%, var(--color-selvedge));
+    outline-offset: 6px;
+    touch-action: pan-y;
+  }
+  .risk-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background: var(--color-paper);
+    border: 3px solid var(--color-denim);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+    cursor: grab;
+  }
+  .risk-range::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--color-paper);
+    border: 3px solid var(--color-denim);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+    cursor: grab;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .risk-range::-webkit-slider-thumb { transition: transform 0.12s; }
+    .risk-range:active::-webkit-slider-thumb { transform: scale(1.12); }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

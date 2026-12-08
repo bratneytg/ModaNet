@@ -12,6 +12,7 @@ import {
 } from './catalog';
 import { GENDERS } from './advisor';
 import { DEFAULT_LANG, LANGS } from './lang';
+import { CLASH_MODES } from './tension';
 
 /** Esquemas de validación de las peticiones. Los usan la API (validación) y la app (formularios). */
 
@@ -101,6 +102,10 @@ export const outfitContextSchema = z.object({
   weathers: z.array(z.enum(WEATHERS)).max(3).optional(),
   occasion: z.enum(OCCASIONS).optional(),
   prompt: z.string().trim().max(500).optional(),
+  /** Riesgo deseado, 0-100 (0 o ausente = look clásico sin tensión). */
+  risk: z.number().int().min(0).max(100).optional(),
+  /** Tipo de choque pedido cuando hay riesgo. */
+  clash: z.enum(CLASH_MODES).optional(),
 });
 export type OutfitContext = z.infer<typeof outfitContextSchema>;
 
@@ -126,4 +131,9 @@ export type OutfitUpdateInput = z.infer<typeof outfitUpdateSchema>;
 export const outfitListQuerySchema = z.object({
   saved: z.enum(['true', 'false']).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+/** Bajar un tono: cambia la pieza más llamativa por una neutra del armario. */
+export const outfitToneDownSchema = z.object({
+  lang: z.enum(LANGS).default(DEFAULT_LANG),
 });

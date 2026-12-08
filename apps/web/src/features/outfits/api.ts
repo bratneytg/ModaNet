@@ -1,4 +1,4 @@
-import type { OutfitDTO, OutfitGenerateInput, OutfitJobDTO, OutfitUpdateInput } from '@modanet/shared';
+import type { Lang, OutfitDTO, OutfitGenerateInput, OutfitJobDTO, OutfitUpdateInput } from '@modanet/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request } from '../../lib/api';
 
@@ -91,5 +91,15 @@ export function useTryOnProgress(outfit: OutfitDTO, onChange?: (o: OutfitDTO) =>
     enabled: busy,
     refetchInterval: 3000,
     refetchIntervalInBackground: false,
+  });
+}
+
+/** Botón de pánico: sustituye la pieza más llamativa por una neutra del armario. */
+export function useToneDown() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, lang }: { id: string; lang: Lang }) =>
+      request<OutfitDTO>(`/api/outfits/${id}/tone-down`, { method: 'POST', body: { lang } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['outfits'] }),
   });
 }

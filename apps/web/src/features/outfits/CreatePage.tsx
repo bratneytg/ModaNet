@@ -1,7 +1,9 @@
 import {
   OCCASIONS,
+  RISK_MIN,
   SEASONS,
   WEATHERS,
+  type ClashMode,
   type Occasion,
   type Season,
   type Weather,
@@ -16,6 +18,7 @@ import { usePhotos } from '../profile/api';
 import { useGarments, useMeta } from '../wardrobe/api';
 import { isGenerating, useGenerateOutfits, useLatestGeneration, useReplaceGeneratedOutfit } from './api';
 import { OutfitCard } from './OutfitCard';
+import { RiskControl } from './RiskControl';
 
 /** Estación actual (hemisferio norte), para no empezar con el formulario vacío. */
 function currentSeason(d = new Date()): Season {
@@ -48,6 +51,8 @@ export function CreatePage() {
   const [prompt, setPrompt] = useState('');
   const [count, setCount] = useState(3);
   const [usePhoto, setUsePhoto] = useState(true);
+  const [risk, setRisk] = useState(0);
+  const [clash, setClash] = useState<ClashMode>('auto');
 
   const anchorGarments = (garments ?? []).filter((g) => anchors.includes(g.id));
   const hasPhoto = (photos?.length ?? 0) > 0;
@@ -73,6 +78,8 @@ export function CreatePage() {
         count,
         usePhoto: usePhoto && hasPhoto,
         anchorGarmentIds: anchors.length ? anchors : undefined,
+        risk: risk >= RISK_MIN ? risk : undefined,
+        clash: risk >= RISK_MIN ? clash : undefined,
         lang,
       },
     );
@@ -124,6 +131,8 @@ export function CreatePage() {
         <Section title={t('create.occasion')}>
           <ChipGroup name={t('create.occasion')} options={OCCASIONS} labels={labels.occasion} value={occasion} onChange={setOccasion} />
         </Section>
+
+        {realAi && <RiskControl risk={risk} onRisk={setRisk} clash={clash} onClash={setClash} hasAnchor={anchors.length > 0} />}
 
         <Section title={t('create.more')} hint={realAi ? undefined : t('create.more_hint')}>
           <textarea

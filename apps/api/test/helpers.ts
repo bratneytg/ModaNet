@@ -84,6 +84,20 @@ export class FakeAI implements AIProvider {
   async generateOutfits(req: Parameters<AIProvider['generateOutfits']>[0]) {
     this.lastOutfitRequest = req;
     const result = buildRuleOutfits(req, 42);
+    // Con riesgo pedido, la IA de mentira devuelve también la ficha de tensión.
+    if ((req.context.risk ?? 0) >= 15) {
+      const byId = new Map(req.wardrobe.map((g) => [g.id, g]));
+      for (const o of result.outfits) {
+        const pieces = o.items.map((it) => byId.get(it.garmentId)!);
+        const loud = [...pieces].sort((a, b) => Number(b.colors[0] === 'red') - Number(a.colors[0] === 'red'))[0]!;
+        o.tension = {
+          mode: req.context.clash && req.context.clash !== 'auto' ? req.context.clash : 'context',
+          why: 'Rompe la regla de los tres colores y la sostiene un básico.',
+          anchorId: pieces.find((g) => g.id !== loud.id && g.category === 'bottom')?.id ?? pieces.find((g) => g.id !== loud.id)?.id ?? null,
+          statementId: loud.id,
+        };
+      }
+    }
     return { ...result, source: 'ai' as const, generator: 'fake' };
   }
 }
