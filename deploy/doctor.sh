@@ -214,6 +214,15 @@ else
     warn "No pude instalarla. Prueba: sudo bash deploy/install-autoupdate.sh"
   fi
 fi
+if [ -r /etc/modanet/update.conf ]; then
+  SIG="$(sed -n 's/^SIGNATURES=//p' /etc/modanet/update.conf | tail -n1)"
+  ok "Protección de actualizaciones: firmas=${SIG:-warn}, pruebas de GitHub y comprobación de librerías (sudo ./deploy/trust.sh status)"
+  [ "${SIG:-warn}" = enforce ] || warn "Las firmas solo avisan. Para exigirlas: sudo ./deploy/trust.sh add-ssh ~/.ssh/id_ed25519.pub tu@correo && sudo ./deploy/trust.sh mode enforce"
+else
+  warn "Falta la configuración de seguridad de las actualizaciones. Ejecuta: sudo bash deploy/install-autoupdate.sh"
+fi
+BADC="${XDG_STATE_HOME:-$HOME/.local/state}/modanet/bad-commits"
+[ -s "$BADC" ] && warn "Hay actualizaciones rechazadas (último motivo: $(tail -n1 "$BADC" | cut -d' ' -f3-)). Detalle: tail -n 40 ${BADC%/bad-commits}/update.log"
 
 # ---------------------------------------------------------------------------
 step "Todo listo"

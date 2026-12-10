@@ -8,6 +8,19 @@ COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN npm ci
+# Librerías: solo del registro oficial y con integridad sha512 (lockfile), con las firmas de npm válidas
+# y, si AUDIT_BLOCK lo pide, sin vulnerabilidades graves conocidas. Si falla, la imagen no se construye y
+# el actualizador deja funcionando la versión anterior. DEPS_CHECK=warn solo avisa; off lo desactiva.
+ARG DEPS_CHECK=strict
+ARG AUDIT_BLOCK=none
+COPY deploy/verify-lockfile.mjs deploy/
+RUN set -e; \
+    if [ "$DEPS_CHECK" != off ]; then \
+      lenient=0; [ "$DEPS_CHECK" = warn ] && lenient=1; \
+      node deploy/verify-lockfile.mjs package-lock.json || [ "$lenient" = 1 ]; \
+      npm audit signatures || [ "$lenient" = 1 ]; \
+      if [ "$AUDIT_BLOCK" != none ]; then npm audit --omit=dev --audit-level="$AUDIT_BLOCK" || [ "$lenient" = 1 ]; fi; \
+    fi
 COPY . .
 RUN npm run build
 # Base de datos embebida ya creada: arrancar luego necesita mucha menos RAM.

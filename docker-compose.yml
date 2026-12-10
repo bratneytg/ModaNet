@@ -11,6 +11,8 @@ services:
       args:
         GIT_SHA: ${GIT_SHA:-}
         BUILD_TIME: ${BUILD_TIME:-}
+        DEPS_CHECK: ${DEPS_CHECK:-strict}
+        AUDIT_BLOCK: ${AUDIT_BLOCK:-none}
     restart: unless-stopped
     ports:
       - '${MODANET_PORT:-3000}:3000'   # la app

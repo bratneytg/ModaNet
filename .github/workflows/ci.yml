@@ -5,6 +5,9 @@ on:
     branches: ['**']
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -20,6 +23,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Librerías: solo del registro oficial, con integridad, y con las firmas de npm válidas.
+      - run: node deploy/verify-lockfile.mjs
+      - run: npm audit signatures
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # El actualizador del servidor (firmas, historia, pruebas, vuelta atrás) con un Docker de mentira.
+      - run: bash deploy/tests/update.test.sh
